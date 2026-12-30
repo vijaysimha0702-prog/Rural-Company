@@ -1,0 +1,14 @@
+import rc.Demo
+import org.json.*
+fun main(){
+ val state=Demo.initial()
+ fun book()=JSONObject("""{"id":"one","address":"Test town","slot":"2099-01-01T12:00","cart":{"1":2},"payment":"TEST"}""")
+ check(runCatching{Demo.apply(state,"jobs",book(),true)}.isFailure)
+ Demo.apply(state,"jobs",book(),false)
+ check(state.getJSONArray("jobs").getJSONObject(0).getInt("total")==998)
+ check(runCatching{Demo.apply(state,"jobs",book(),false)}.isFailure)
+ check(runCatching{Demo.apply(state,"jobs/one/DONE",JSONObject(),true)}.isFailure)
+ for(step in listOf("ACCEPTED","STARTED","DONE"))Demo.apply(state,"jobs/one/"+step,JSONObject(),true)
+ check(state.getJSONArray("jobs").getJSONObject(0).getString("status")=="DONE")
+ println("PASS offline demo pricing, roles, duplicates and transitions")
+}

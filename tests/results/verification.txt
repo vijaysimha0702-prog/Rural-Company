@@ -1,0 +1,23 @@
+PASS roles, pricing, payment decline/refund, quantities, duplicate/slot conflict, cancel, 8-way acceptance race, completion
+PASS restart persistence
+PASS Chromium login, edit price, filter bookings, mobile width, logout
+PASS offline demo pricing, roles, duplicates and transitions
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+0ff013b96ebf4d27860173f24a169a9912d170e851769070c3f849e354aae140  RuralCompany.apk
+3f679303012897f9e5b26ed82b0dbc8b0c1f8edbedcb6fbbbe0e5542b2732950  RuralPartner.apk
+Local run used Java 21 with separately resolved runtime jars, PostgreSQL 16.4 and headless Chromium. The Maven package and hosted CI run are unverified. No Android runtime available.
