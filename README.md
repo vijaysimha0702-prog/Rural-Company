@@ -1,11 +1,11 @@
-# Rural Company 1.1.0-test
+# Rural Company 1.2.0-test
 
 A home services prototype for a single test customer, partner and operator. Use invented addresses only. No real money, service dispatch, identity verification or SMS is involved.
 
 ## Try it on one Android phone
 
 1. Install both test APKs from the same build on Android 8 or newer. Open Rural Company first. The default is on-device demo. Open Account to change connection settings.
-2. Search for Water pump, tap Add, open Cart, enter a sample address and choose a future slot. Try the decline option, then book with test success.
+2. Search for Water pump, tap Add, open Cart, try RURAL10, use the sample mobile and the displayed test code, enter a sample address and choose a future slot. Try the decline option, then book with test success.
 3. Open Rural Partner and refresh. Accept, start and complete the job. Each action requires confirmation. Return to Rural Company and refresh Bookings.
 4. Create a different booking and cancel before acceptance to see TEST_REFUNDED. A time slot is exclusive to one booking across the demo.
 
@@ -26,3 +26,9 @@ Run python tests/api.py against a fresh, isolated database only. It creates book
 ## Limits
 
 This is an early booking workflow. Individual user accounts, OTP, partner vetting, routing, real payment processing, live location, push, full translations, production signing and warranty workflows remain out of scope for this build. Test payments are state changes only. Price changes between cart and submission use the server price. No emulator or device test is included.
+
+### Test build 1.2
+
+The 20-service catalogue includes cleaning, salon, spa, appliance installation and rural services. Search and saved services work on-device. Prices, service scopes and durations are illustrative. The area picker allows manual entry or an optional approximate town lookup. The demo uses Indian rupees and India time. No location is needed for browsing.
+
+The sample phone step never sends an SMS. It is a UI simulation with a two-minute code and is not identity verification. RURAL10 is a test-only 10% discount capped at ₹200. All simulated payment methods share the same TEST state. The Bookings screen polls for status changes every 15 seconds, without tracking a person's location.

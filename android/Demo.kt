@@ -7,12 +7,13 @@ import java.util.UUID
 object Demo {
  fun initial():JSONObject {
   val services=JSONArray()
-  listOf("AC cleaning:499","Bathroom cleaning:399","Electrician visit:149","Plumber visit:149","Water pump inspection:249","Solar panel cleaning:349","Tractor inspection:499","Carpenter visit:199","Haircut:199","Pest control:799","Painting estimate:149","Inverter inspection:199").forEachIndexed { i,row ->
+  listOf("AC cleaning:499","Bathroom cleaning:399","Electrician visit:149","Plumber visit:149","Water pump inspection:249","Solar panel cleaning:349","Tractor inspection:499","Carpenter visit:199","Haircut:199","Pest control:799","Painting estimate:149","Inverter inspection:199","Salon facial:699","Spa at home:999","Kitchen cleaning:649","Sofa cleaning:499","Full home cleaning:2499","Water purifier installation:599","Smart lock installation:749","Hair styling:449").forEachIndexed { i,row ->
    services.put(JSONObject().put("id",i+1).put("name",row.substringBefore(":")).put("price",row.substringAfter(":").toInt()))
   }
   return JSONObject().put("services",services).put("jobs",JSONArray())
  }
  fun apply(state:JSONObject,path:String,q:JSONObject,partner:Boolean):JSONObject {
+  if(state.getJSONArray("services").length()<20)state.put("services",initial().getJSONArray("services"))
   val jobs=state.getJSONArray("jobs")
   val all=(0 until jobs.length()).map{jobs.getJSONObject(it)}
   when(path){
@@ -34,6 +35,9 @@ object Demo {
      total+=n*s.getInt("price")
      s.getString("name")+" × "+n
     }.joinToString()
+    val coupon=q.optString("coupon","")
+    require(coupon.isEmpty()||coupon=="RURAL10")
+    if(coupon=="RURAL10") total-=minOf(200,total/10)
     jobs.put(q.put("status","OPEN").put("total",total).put("items",lines))
    }
    else -> {

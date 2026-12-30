@@ -63,9 +63,11 @@ class Explore(val a:Main){
  }
  fun location(){
   val input=EditText(a);input.hint="Village, town or city";input.setText(prefs.getString("area",""));input.isSingleLine=true
-  val wrap=LinearLayout(a);wrap.pad(22,6);wrap.place(input)
+  val wrap=LinearLayout(a);wrap.orientation=1;wrap.pad(22,6)
+  wrap.txt("India  ·  Demo service area",15,teal,true);wrap.place(input)
+  wrap.txt("Use current location",15,teal,true).apply{pad(0,14);tap{a.locate(input)}}
   AlertDialog.Builder(a).setTitle("Service area").setMessage("Use a sample location for this demo.").setView(wrap)
-   .setPositiveButton("Save"){_,_->prefs.edit().putString("area",input.text.toString().trim().take(60)).apply();a.render()}
+   .setPositiveButton("Save"){_,_->val area=input.text.toString().trim().take(60);prefs.edit().putString("area",area).apply();a.address=area;a.render()}
    .setNegativeButton("Cancel",null).show()
  }
  fun LinearLayout.titleRow(title:String,link:String="",action:()->Unit={}){
@@ -139,7 +141,7 @@ class Explore(val a:Main){
   }
   place(strip)
  }
- fun duration(id:Int)=listOf(60,45,30,30,45,60,60,30,30,60,45,30).getOrNull(id-1)?.let{"$it min"}?:"Visit"
+ fun duration(id:Int)=listOf(60,45,30,30,45,60,60,30,30,60,45,30,50,60,75,45,180,60,60,45).getOrNull(id-1)?.let{"$it min"}?:"Visit"
  fun home(page:LinearLayout)=with(page){
   header();hero();rail(listOf(2,1,9,11),true)
   box{
@@ -160,7 +162,11 @@ class Explore(val a:Main){
    }
   }
   box{pad(16,6);titleRow("Home essentials")}
-  rail(listOf(3,4,8,10,12))
+  rail(listOf(15,16,17,3,4,8,10,12))
+  box{pad(16,12);titleRow("Beauty & wellness")}
+  rail(listOf(13,14,20,9))
+  box{pad(16,12);titleRow("Smart home installation")}
+  rail(listOf(18,19,12))
   box{pad(16,12);titleRow("For your farm")}
   rail(listOf(7,5,6));gap(20)
  }
@@ -242,6 +248,8 @@ class Explore(val a:Main){
   else txt("In cart   ·   ₹"+n*s.getInt("price"),16,teal,true)
   gap(20);txt("When can I schedule?",15,navy,true);gap(5)
   txt("Pick a time in the next 14 days at checkout. This is a test booking.",14,muted)
+  gap(16);txt("Before your visit",15,navy,true);gap(5)
+  txt("Confirm the professional’s identity and agree on any extra charges before work starts. Never share a banking PIN.",14,muted)
   gap(18);txt("Can I cancel?",15,navy,true);gap(5)
   txt("Open Bookings to cancel before the partner accepts.",14,muted);gap(20)
  }
@@ -261,7 +269,8 @@ class Explore(val a:Main){
     tap{term="";if(route=="Area")location() else go(route)}
    }
   }
-  gap(24);txt("Rural Company   ·   1.1.0 test",13,muted)
+  if(a.verified)action("End test session"){a.verified=false;a.coupon="";a.cart.clear();a.address="";go("Home")}
+  gap(24);txt("Rural Company   ·   1.2.0 test",13,muted)
  }
  fun bottom(root:LinearLayout,total:Int)=with(root){
   val count=a.cart.values.sum()

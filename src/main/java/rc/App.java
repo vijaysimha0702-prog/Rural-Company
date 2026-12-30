@@ -27,11 +27,13 @@ public class App implements CommandLineRunner {
    if(token==null||token.length()<16||roles.put(token,role)!=null)
     throw new IllegalStateException("Set three distinct role tokens of 16+ characters");
   }
-  if(db.queryForObject("select count(*) from services",Integer.class)==0){
+  {
    int i=0;
-   for(String line:List.of("AC cleaning:499","Bathroom cleaning:399","Electrician visit:149","Plumber visit:149","Water pump inspection:249","Solar panel cleaning:349","Tractor inspection:499","Carpenter visit:199","Haircut:199","Pest control:799","Painting estimate:149","Inverter inspection:199")){
+   for(String line:List.of("AC cleaning:499","Bathroom cleaning:399","Electrician visit:149","Plumber visit:149","Water pump inspection:249","Solar panel cleaning:349","Tractor inspection:499","Carpenter visit:199","Haircut:199","Pest control:799","Painting estimate:149","Inverter inspection:199","Salon facial:699","Spa at home:999","Kitchen cleaning:649","Sofa cleaning:499","Full home cleaning:2499","Water purifier installation:599","Smart lock installation:749","Hair styling:449")){
     String[] s=line.split(":");
-    db.update("insert into services values(?,?,?)",++i,s[0],Integer.parseInt(s[1]));
+    i++;
+    if(db.queryForObject("select count(*) from services where id=?",Integer.class,i)==0)
+     db.update("insert into services values(?,?,?)",i,s[0],Integer.parseInt(s[1]));
    }
   }
  }
@@ -43,7 +45,7 @@ public class App implements CommandLineRunner {
   }
  }
  record Service(int id,String name,int price){}
- record Request(String id,Map<Integer,Integer> cart,String address,String slot,String payment){}
+ record Request(String id,Map<Integer,Integer> cart,String address,String slot,String payment,String coupon){}
  record Job(String id,String items,String address,String slot,int total,String status,String payment){}
  List<Service> catalog(){
   return db.query("select * from services order by id",(r,i)->new Service(r.getInt(1),r.getString(2),r.getInt(3)));
@@ -70,6 +72,10 @@ public class App implements CommandLineRunner {
    Service s=services.get(e.getKey()); Integer n=e.getValue();
    check(s!=null&&n!=null&&n>0&&n<=9);
    sum+=s.price()*n; lines.add(s.name()+" × "+n);
+  }
+  if(q.coupon()!=null&&!q.coupon().isBlank()){
+   check("RURAL10".equals(q.coupon()));
+   sum-=Math.min(200,sum/10);
   }
   if("DECLINE".equals(q.payment())){
    log.info("Test payment declined id={}",q.id());

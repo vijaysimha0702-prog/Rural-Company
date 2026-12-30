@@ -20,7 +20,8 @@ def run():
  call('jobs/'+q['id']+'/CANCELLED',data={})
  assert call('state')['jobs'][0]['payment']=='TEST_REFUNDED'
  q['id']=str(uuid.uuid4())
- call('jobs',data=q)
+ call('jobs',data=dict(q,coupon='INVALID'),expected=400)
+ assert call('jobs',data=dict(q,coupon='RURAL10'))['total']==1035
  path='jobs/'+q['id']+'/'
  call(path+'ACCEPTED','CUSTOMER',{},403)
  call(path+'DONE','PARTNER',{},409)
