@@ -47,7 +47,13 @@ jobs:
             out/Rural*.apk
             target/*.jar
             server.log
-      - name: Check Android screens on an emulator
+  preview-install:
+    runs-on: ubuntu-latest
+    env:
+      PREVIEW_REF: edb5c9a0817c7901f8f74c2f4d5ce01a0522123d
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check released Android preview on an emulator
         timeout-minutes: 9
         run: |
           sudo chown "$(id -un)" /dev/kvm

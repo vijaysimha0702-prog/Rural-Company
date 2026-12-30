@@ -270,7 +270,7 @@ class Explore(val a:Main){
    }
   }
   if(a.verified)action("End test session"){a.verified=false;a.coupon="";a.cart.clear();a.address="";go("Home")}
-  gap(24);txt("Rural Company   ·   1.2.0 test",13,muted)
+  gap(24);txt("Rural Company   ·   1.2.1 preview",13,muted)
  }
  fun bottom(root:LinearLayout,total:Int)=with(root){
   val count=a.cart.values.sum()

@@ -1,10 +1,10 @@
-# Rural Company 1.2.0-test
+# Rural Company 1.2.1-preview
 
 A home services prototype for a single test customer, partner and operator. Use invented addresses only. No real money, service dispatch, identity verification or SMS is involved.
 
 ## Try it on one Android phone
 
-1. Install both test APKs from the same build on Android 8 or newer. Open Rural Company first. The default is on-device demo. Open Account to change connection settings.
+1. Preview installs separately and does not import data from earlier builds. Install both test APKs from the same build on Android 8 or newer. Open Rural Company first. The default is on-device demo. Open Account to change connection settings.
 2. Search for Water pump, tap Add, open Cart, try RURAL10, use the sample mobile and the displayed test code, enter a sample address and choose a future slot. Try the decline option, then book with test success.
 3. Open Rural Partner and refresh. Accept, start and complete the job. Each action requires confirmation. Return to Rural Company and refresh Bookings.
 4. Create a different booking and cancel before acceptance to see TEST_REFUNDED. A time slot is exclusive to one booking across the demo.

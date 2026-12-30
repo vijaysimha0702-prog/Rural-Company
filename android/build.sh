@@ -26,14 +26,14 @@ cat >res/drawable/icon.xml <<'XML'
 </vector>
 XML
 for role in app partner; do
- name="RuralCompany";label="Rural Company";provider='<provider android:name="rc.Store" android:authorities="com.ruralcompany.app.demo" android:exported="true"/>'
- if [ "$role" = partner ];then name=RuralPartner;label="Rural Partner";provider="";fi
+ name="RuralCompany";label="Rural Company Preview";provider='<provider android:name="rc.Store" android:authorities="com.ruralcompany.preview.app.demo" android:exported="true"/>'
+ if [ "$role" = partner ];then name=RuralPartner;label="Rural Partner Preview";provider="";fi
  cat >AndroidManifest.xml <<XML
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.ruralcompany.$role" android:versionCode="4" android:versionName="1.2.0-test">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.ruralcompany.preview.$role" android:versionCode="5" android:versionName="1.2.1-preview">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-<queries><package android:name="com.ruralcompany.app"/><package android:name="com.ruralcompany.partner"/></queries>
+<queries><package android:name="com.ruralcompany.preview.app"/><package android:name="com.ruralcompany.preview.partner"/></queries>
 <application android:label="$label" android:icon="@drawable/icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
 $provider
 <activity android:name="rc.Main" android:exported="true" android:windowSoftInputMode="adjustResize">

@@ -81,7 +81,7 @@ class Main:Activity(){
  override fun onResume(){super.onResume();handler.postDelayed(follow,15000);if(!busy&&tab in listOf("Home","Jobs"))request()}
  fun remote(path:String,q:JSONObject):JSONObject{
   if(url.isBlank()){
-   val res=contentResolver.call(Uri.parse("content://com.ruralcompany.app.demo"),path,q.toString(),null)
+   val res=contentResolver.call(Uri.parse("content://com.ruralcompany.preview.app.demo"),path,q.toString(),null)
    return JSONObject(res?.getString("data")?:error("Install and open Rural Company first"))
   }
   val c=URL(url+"/api/"+path).openConnection() as HttpURLConnection
