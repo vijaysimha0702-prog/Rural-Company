@@ -49,11 +49,14 @@ jobs:
             server.log
   preview-install:
     runs-on: ubuntu-latest
-    env:
-      PREVIEW_REF: 929660ee44089a5dd1580aafa1a02441a9f91a8b
+    needs: build
     steps:
       - uses: actions/checkout@v4
-      - name: Check released Android preview on an emulator
+      - uses: actions/download-artifact@v4
+        with:
+          name: RuralCompany-test
+          path: .
+      - name: Check freshly built Android APKs on an emulator
         timeout-minutes: 9
         run: |
           sudo chown "$(id -un)" /dev/kvm
