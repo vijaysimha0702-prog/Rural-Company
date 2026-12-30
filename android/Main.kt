@@ -15,9 +15,10 @@ import java.util.UUID
 
 class Main:Activity(){
  val partner by lazy{packageName.endsWith("partner")}
- val green=Color.rgb(14,91,68)
- val ink=Color.rgb(23,50,44)
- val cream=Color.rgb(244,247,242)
+ val explore by lazy{Explore(this)}
+ val green=Color.rgb(0,106,93)
+ val ink=Color.rgb(6,41,59)
+ val cream=Color.rgb(244,247,248)
  val cart=mutableMapOf<Int,Int>()
  var data=Demo.initial()
  var tab="Home"
@@ -69,9 +70,15 @@ class Main:Activity(){
  override fun onCreate(b:Bundle?){
   super.onCreate(b)
   tab=if(partner)"Jobs" else "Home"
+  if(android.os.Build.VERSION.SDK_INT>=33)onBackInvokedDispatcher.registerOnBackInvokedCallback(0){navigateBack()}
   render()
  }
- override fun onResume(){super.onResume();if(!busy&&tab!="Cart"&&tab!="Connect")request()}
+ fun navigateBack(){
+  if(partner&&tab=="Jobs")finish() else explore.back()
+ }
+ @Deprecated("Legacy Android")
+ override fun onBackPressed(){navigateBack()}
+ override fun onResume(){super.onResume();if(!busy&&tab in listOf("Home","Jobs"))request()}
  fun remote(path:String,q:JSONObject):JSONObject{
   if(url.isBlank()){
    val res=contentResolver.call(Uri.parse("content://com.ruralcompany.app.demo"),path,q.toString(),null)
@@ -110,23 +117,39 @@ class Main:Activity(){
   }.start()
  }
  fun render(){
-  val root=LinearLayout(this);root.orientation=1;root.setBackgroundColor(cream)
-  root.setPadding(dp(16),dp(12),dp(16),dp(8))
+  val root=LinearLayout(this);root.orientation=1
+  val home=tab=="Home"
+  val custom=!partner&&tab !in listOf("Cart","Jobs","Connect")
+  root.setBackgroundColor(if(home)explore.navy else if(custom)Color.WHITE else cream)
+  val x=if(partner)dp(16) else 0
+  val y=if(partner)dp(10) else 0
+  @Suppress("DEPRECATION")
+  if(android.os.Build.VERSION.SDK_INT<35)window.statusBarColor=explore.navy
+  if(android.os.Build.VERSION.SDK_INT>=35)window.insetsController?.setSystemBarsAppearance(if(home)0 else 8,8)
+  root.setPadding(x,y,x,y)
   if(android.os.Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener{v,w->
    val bars=w.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
-   v.setPadding(dp(16)+bars.left,dp(12)+bars.top,dp(16)+bars.right,dp(8)+bars.bottom);w
+   v.setPadding(x+bars.left,y+bars.top,x+bars.right,y+bars.bottom);w
   }
-  root.panel(true).apply{
+  if(partner)root.panel(true).apply{
    label(if(partner)"Rural Partner" else "Rural Company",22,true,true)
    btn(if(url=="")"Demo" else "Server"){tab="Connect";render()}
   }
-  val scroll=ScrollView(this);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+  val scroll=ScrollView(this);scroll.isVerticalScrollBarEnabled=false;scroll.setBackgroundColor(if(custom)Color.WHITE else cream);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   page=LinearLayout(this);page.orientation=1;scroll.addView(page)
   val services=data.getJSONArray("services")
   val jobs=data.getJSONArray("jobs")
   val list=(0 until services.length()).map{services.getJSONObject(it)}
   val total=list.sumOf{(cart[it.getInt("id")]?:0)*it.getInt("price")}
-  with(page){
+  if(custom){
+   when(tab){
+    "Home"->explore.home(page)
+    "Detail"->explore.detail(page)
+    "Account"->explore.account(page)
+    else->explore.browse(page)
+   }
+  }else with(page){
+   if(!partner)setPadding(dp(16),dp(12),dp(16),dp(12))
    if(url.isBlank())label("On-device demo  •  Use sample data only",13)
    when(tab){
     "Connect"->{
@@ -157,37 +180,43 @@ class Main:Activity(){
      }
     }
     else->{
-     val home=tab=="Home"
-     label(if(home)"What needs fixing?" else "Your visit",26,true)
-     val search=if(home)field("Search services") else null
+     label("Your cart",26,true)
      val cards=panel()
-     fun show(filter:String){
-      cards.removeAllViews()
       list.forEach{s->
        val id=s.getInt("id");val n=cart[id]?:0
-       if((home||n>0)&&s.getString("name").contains(filter,true)){
+       if(n>0){
         cards.panel(true,true).apply{
-         label(s.getString("name")+"\n₹"+s.getInt("price"),16,true,true)
+         with(explore){pic("service$id",52,52,12);gap(9)}
+         label(s.getString("name")+"\n₹"+(s.getInt("price")*n),15,true,true)
          if(n>0){btn("−"){cart[id]=n-1;render()};label("  "+n+"  ",16,true).layoutParams.width=-2}
          if(n<9)btn(if(n==0)"Add" else "+"){cart[id]=n+1;render()}
         }
        }
       }
-      if(cards.childCount==0)cards.label(if(home)"No services found" else "Add a service from Home.")
-     }
-     show("")
-     search?.addTextChangedListener(object:TextWatcher{
-      override fun beforeTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){}
-      override fun onTextChanged(s:CharSequence?,a:Int,b:Int,c:Int){show(s.toString())}
-      override fun afterTextChanged(s:Editable?){}
-     })
-     if(!home&&total>0){
-      label("Visit details   ·   ₹"+total,20,true)
+     if(cards.childCount==0)cards.label("Add a service from Home.")
+     if(total>0){
+      panel(box=true).apply{
+       label("Payment summary",18,true)
+       label("Services   ₹"+total+"    ·    Fees   ₹0")
+       label("Total   ₹"+total,18,true)
+      }
+      label("Schedule your visit",20,true)
+      if(address.isBlank())address=explore.prefs.getString("area","").orEmpty()
       val addr=field("House, village or city, PIN",address)
+      addr.addTextChangedListener(object:TextWatcher{
+       override fun beforeTextChanged(s:CharSequence?,i:Int,n:Int,c:Int){}
+       override fun afterTextChanged(s:Editable?){}
+       override fun onTextChanged(s:CharSequence?,i:Int,n:Int,c:Int){address=s.toString()}
+      })
       val dates=(1L..14L).map{LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(it).toString()}
       val times=listOf("09:00","12:00","16:00")
       val day=pick(dates,dateIndex);val time=pick(times,timeIndex)
       val pay=pick(listOf("Cash after service","Test payment · success","Test payment · decline"),payIndex)
+      fun remember(v:Spinner,f:(Int)->Unit){v.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
+       override fun onItemSelected(p:AdapterView<*>?,view:View?,i:Int,k:Long){f(i)}
+       override fun onNothingSelected(p:AdapterView<*>?){}
+      }}
+      remember(day){dateIndex=it};remember(time){timeIndex=it};remember(pay){payIndex=it}
       btn("Book test visit · ₹"+total){
        address=addr.text.toString().trim();dateIndex=day.selectedItemPosition;timeIndex=time.selectedItemPosition;payIndex=pay.selectedItemPosition
        if(address.length !in 5..200)notice("Enter an address of 5–200 characters")
@@ -197,10 +226,9 @@ class Main:Activity(){
     }
    }
   }
-  root.panel(true).apply{
-   if(!partner){btn("Home",true){tab="Home";render()};btn("Cart · "+cart.values.sum(),true){tab="Cart";render()}}
-   btn(if(partner)"My jobs" else "Bookings",true){tab="Jobs";render();request()}
-  }
+  if(partner)root.panel(true).apply{
+   btn("My jobs",true){tab="Jobs";render();request()}
+  }else explore.bottom(root,total)
   setContentView(root)
  }
 }

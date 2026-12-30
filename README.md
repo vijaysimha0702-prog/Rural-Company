@@ -1,10 +1,10 @@
-# Rural Company 1.0.0-test
+# Rural Company 1.1.0-test
 
 A home services prototype for a single test customer, partner and operator. Use invented addresses only. No real money, service dispatch, identity verification or SMS is involved.
 
 ## Try it on one Android phone
 
-1. Install both test APKs from the same build on Android 8 or newer. Open Rural Company first. Keep Demo selected.
+1. Install both test APKs from the same build on Android 8 or newer. Open Rural Company first. The default is on-device demo. Open Account to change connection settings.
 2. Search for Water pump, tap Add, open Cart, enter a sample address and choose a future slot. Try the decline option, then book with test success.
 3. Open Rural Partner and refresh. Accept, start and complete the job. Each action requires confirmation. Return to Rural Company and refresh Bookings.
 4. Create a different booking and cancel before acceptance to see TEST_REFUNDED. A time slot is exclusive to one booking across the demo.
@@ -15,7 +15,7 @@ The customer app stores demo data locally. Clearing its app data removes demo re
 
 Use JDK 21, Maven 3.9+, Node 22 and PostgreSQL 16. Create an empty test database and set DB_URL (for example jdbc:postgresql://127.0.0.1:5432/rural), DB_USER and DB_PASSWORD. With these unset, a file-backed H2 database is used. Set CUSTOMER_TOKEN, PARTNER_TOKEN and ADMIN_TOKEN to three different random values of at least 16 characters. Keep them out of Git.
 
-Run npm ci and npm run build inside admin to update the bundled dashboard. From the root run mvn package then java -jar target/rural-1.0.0.jar. Open http://127.0.0.1:8080 and enter the admin token. Admin can change catalogue prices, filter bookings and cancel open jobs. For phone server mode, put the loopback service behind a trusted HTTPS reverse proxy on a private test network. Tap Demo in each app and enter the same HTTPS base URL and the corresponding role token. Settings reset when the activity is recreated. Refresh to see changes. Each role has one shared test account. Do not expose publicly.
+Run npm ci and npm run build inside admin to update the bundled dashboard. From the root run mvn package then java -jar target/rural-1.0.0.jar. Open http://127.0.0.1:8080 and enter the admin token. Admin can change catalogue prices, filter bookings and cancel open jobs. For phone server mode, put the loopback service behind a trusted HTTPS reverse proxy on a private test network. Tap Account then Connection settings in the customer app and Demo in the partner app and enter the same HTTPS base URL and the corresponding role token. Settings reset when the activity is recreated. Refresh to see changes. Each role has one shared test account. Do not expose publicly.
 
 ## Build and checks
 

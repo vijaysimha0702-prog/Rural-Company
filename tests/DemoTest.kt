@@ -1,6 +1,11 @@
 import rc.Demo
 import org.json.*
 fun main(){
+ check(rc.categories.flatMap{it.services}.sorted()==(1..12).toList())
+ check(rc.matchesService(4,"Plumber visit","tap"))
+ check(rc.matchesService(5,"Water pump inspection","borewell"))
+ check(!rc.matchesService(5,"Water pump inspection","salon"))
+ println("PASS category mapping and search")
  val state=Demo.initial()
  fun book()=JSONObject("""{"id":"one","address":"Test town","slot":"2099-01-01T12:00","cart":{"1":2},"payment":"TEST"}""")
  check(runCatching{Demo.apply(state,"jobs",book(),true)}.isFailure)
