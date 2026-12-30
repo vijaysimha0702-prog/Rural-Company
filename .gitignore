@@ -1,0 +1,9 @@
+target/
+node_modules/
+*.p12
+*.apk
+.env
+*.jks
+*.mv.db
+*.trace.db
+out/
