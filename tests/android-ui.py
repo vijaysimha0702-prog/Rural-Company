@@ -151,15 +151,32 @@ find('₹89')
 screenshot('electrician-cart')
 print('PASS electrician repair menu, grouped service, variant picker, quantity and grouped cart')
 
-# Update menu must be reachable from the customer account.
+# Exercise the live updater on a new foreground customer session.
 adb("shell","am","force-stop",f"{package_prefix}.app")
 adb("shell","am","start","-W","-n",f"{package_prefix}.app/rc.Main")
-find("Categories")
-exact_button("Account")
-find("My account")
+# Target the clickable profile icon, not the nonclickable footer text. A
+# background refresh on slower emulators may briefly rebuild the Home view.
+for attempt in range(8):
+ time.sleep(1)
+ adb("shell","uiautomator","dump","/sdcard/s.xml")
+ tree=ET.fromstring(adb("exec-out","cat","/sdcard/s.xml"))
+ nodes=list(tree.iter("node"))
+ if any(n.get("text")=="My account" for n in nodes):
+  break
+ account=next((n for n in nodes if n.get("content-desc")=="Account" and n.get("clickable")=="true"),None)
+ if account is not None:
+  x,y,u,v=map(int,re.findall(r'\d+',account.get("bounds")))
+  if u>x and v>y:
+   adb("shell","input","tap",str((x+u)//2),str((y+v)//2))
+else:
+ screenshot("failure")
+ raise AssertionError("Profile icon did not open account")
 find("Check for updates",scroll=True)
+click("Check for updates",scroll=True)
 if ".test." in package_prefix:
- click("Check for updates",scroll=True)
  find("This preview does not use the permanent update channel")
- exact_button("OK")
-print("PASS update menu and preview migration guard")
+else:
+ find("You're up to date")
+exact_button("OK")
+screenshot("update-checked")
+print("PASS update menu and release channel check")

@@ -114,7 +114,7 @@ class Explore(val a:Main){
   box(true){txt(title,20,navy,true,1f);if(link!="")txt(link,14,teal,true).apply{pad(2,8);tap(action)}}
  }
  fun LinearLayout.iconButton(icon:String,desc:String,action:()->Unit){
-  pic("ic_"+icon,42,42,21,navy).apply{pad(10);contentDescription=desc;tap(action)}
+  pic("ic_"+icon,42,42,21,navy).apply{pad(10);contentDescription=desc;tap(action);if(desc=="Account")setOnClickListener{action()}}
  }
  fun LinearLayout.header(){
   box(true){

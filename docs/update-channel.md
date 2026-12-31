@@ -33,4 +33,4 @@ After both emulator tests pass, the workflow publishes a permanent signed releas
 
 Customer: Account → Check for updates. Partner: Check for updates in footer. The app checks Firebase, downloads a newer compatible APK, validates checksum, package, version and signature, then invokes Android's installer. First installation permission and final installation always require the user's consent. No silent installation is attempted. Offline, missing metadata, corruption, downgrade and signing mismatch do not install an APK.
 
-**Firebase created; signing and publishing credentials required:** until the GitHub signing and publishing secrets are configured, no permanent APK is generated and no Firebase record is written.
+**Firebase created; credentials configured by repository owner:** the next permanent build must pass both Android emulator tests and Firebase publication before it is ready to install.
