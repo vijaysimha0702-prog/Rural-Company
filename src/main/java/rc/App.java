@@ -47,8 +47,8 @@ public class App implements CommandLineRunner {
   }
  }
  record Service(int id,String name,int price){}
- record Request(String id,Map<Integer,Integer> cart,String address,String slot,String payment,String coupon,boolean noCall,Double latitude,Double longitude,String paymentMethod){}
- record Job(String id,String items,String address,String slot,int total,String status,String payment,boolean noCall,Integer rating,Double latitude,Double longitude,String paymentMethod){}
+ record Request(String id,Map<Integer,Integer> cart,String address,String slot,String payment,String coupon,boolean noCall,Double latitude,Double longitude,String paymentMethod,String customerName,String customerMobile){}
+ record Job(String id,String items,String address,String slot,int total,String status,String payment,boolean noCall,Integer rating,Double latitude,Double longitude,String paymentMethod,String customerName,String customerMobile){}
  List<Service> catalog(){
   return db.query("select * from services order by id",(r,i)->new Service(r.getInt(1),r.getString(2),r.getInt(3)));
  }
@@ -57,7 +57,7 @@ public class App implements CommandLineRunner {
   auth(key,"ADMIN","CUSTOMER","PARTNER");
   return Map.of("services",catalog(),"jobs",db.query("select * from jobs order by slot",(r,i)->{
    boolean show=!"PARTNER".equals(roles.get(key))||List.of("ACCEPTED","STARTED","DONE").contains(r.getString("status"));
-   return new Job(r.getString(1),r.getString(2),show?r.getString(3):"",r.getString(4),r.getInt(5),r.getString(6),r.getString(7),r.getBoolean("no_call"),(Integer)r.getObject("rating"),show?(Double)r.getObject("latitude"):null,show?(Double)r.getObject("longitude"):null,r.getString("payment_method"));
+   return new Job(r.getString(1),r.getString(2),show?r.getString(3):"",r.getString(4),r.getInt(5),r.getString(6),r.getString(7),r.getBoolean("no_call"),(Integer)r.getObject("rating"),show?(Double)r.getObject("latitude"):null,show?(Double)r.getObject("longitude"):null,r.getString("payment_method"),show?r.getString("customer_name"):null,show&&(!"PARTNER".equals(roles.get(key))||List.of("ACCEPTED","STARTED").contains(r.getString("status")))?r.getString("customer_mobile"):null);
   }));
  }
  void check(boolean ok){ if(!ok)throw new ResponseStatusException(BAD_REQUEST); }
@@ -67,6 +67,17 @@ public class App implements CommandLineRunner {
   auth(key,"CUSTOMER");
   check(q.id()!=null&&q.id().matches("[a-f0-9-]{36}")&&q.cart()!=null&&!q.cart().isEmpty());
   check(q.address()!=null&&q.address().trim().length()>=5&&q.address().length()<=200);
+  String customerName=q.customerName()==null?null:q.customerName().trim();
+  String customerMobile=q.customerMobile()==null?null:q.customerMobile().trim();
+  if(customerName!=null||customerMobile!=null){
+   check(customerName!=null&&customerName.length()>=2&&customerName.length()<=100&&customerName.chars().noneMatch(Character::isISOControl));
+   if(customerMobile!=null&&!customerMobile.isBlank()){
+    String digits=customerMobile.replace(" ","").replace("-","");
+    if(digits.startsWith("+91"))digits=digits.substring(3);
+    check(digits.matches("[6-9][0-9]{9}"));
+    customerMobile="+91"+digits;
+   }
+  }
   check("CASH".equals(q.payment())||"TEST".equals(q.payment())||"DECLINE".equals(q.payment()));
   String method=q.paymentMethod()==null?("TEST".equals(q.payment())?"UPI":q.payment()):q.paymentMethod();
   check(switch(q.payment()){
@@ -96,7 +107,7 @@ public class App implements CommandLineRunner {
    throw new ResponseStatusException(PAYMENT_REQUIRED);
   }
   try{
-   db.update("insert into jobs(id,items,address,slot,total,status,payment,active_slot,no_call,latitude,longitude,payment_method) values(?,?,?,?,?,?,?,?,?,?,?,?)",q.id(),lines.toString(),q.address(),q.slot(),sum,"OPEN",q.payment(),q.slot(),q.noCall(),q.latitude(),q.longitude(),method);
+   db.update("insert into jobs(id,items,address,slot,total,status,payment,active_slot,no_call,latitude,longitude,payment_method,customer_name,customer_mobile) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",q.id(),lines.toString(),q.address(),q.slot(),sum,"OPEN",q.payment(),q.slot(),q.noCall(),q.latitude(),q.longitude(),method,customerName,customerMobile);
   }catch(DuplicateKeyException e){log.warn("Booking conflict id={}",q.id());throw new ResponseStatusException(CONFLICT);}
   log.info("Booked id={} amount={} mode={}",q.id(),sum,q.payment());
   return Map.of("id",q.id(),"total",sum);

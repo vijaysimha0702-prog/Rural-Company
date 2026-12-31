@@ -27,7 +27,15 @@ object Demo {
   return if(directions)"https://www.google.com/maps/dir/?api=1&destination=$encoded&travelmode=driving&dir_action=navigate"
    else "https://www.google.com/maps/search/?api=1&query=$encoded"
  }
- // Partner sees no service address until acceptance. Never mutate persisted jobs.
+ fun bookingContact(name:String,mobile:String):Pair<String,String>{
+  val n=name.trim()
+  require(n.length in 2..100&&n.none{Character.isISOControl(it)}){"Enter the customer name (2–100 characters)."}
+  if(mobile.isBlank())return n to ""
+  val digits=mobile.trim().replace(Regex("[ -]"),"").removePrefix("+91")
+  require(Regex("[6-9][0-9]{9}").matches(digits)){"Enter a valid 10-digit Indian mobile number or leave it blank."}
+  return n to ("+91"+digits)
+ }
+ // Partner sees private customer and address fields only after acceptance. Never mutate persisted jobs.
  fun visibleState(state:JSONObject,partner:Boolean):JSONObject{
   if(!partner)return state
   val copy=JSONObject(state.toString())
@@ -35,8 +43,8 @@ object Demo {
   for(i in 0 until jobs.length()){
    val j=jobs.getJSONObject(i)
    if(j.optString("status") !in listOf("ACCEPTED","STARTED","DONE")){
-    j.put("address","");j.remove("latitude");j.remove("longitude")
-   }
+    j.put("address","");j.remove("latitude");j.remove("longitude");j.remove("customerName");j.remove("customerMobile")
+   }else if(j.optString("status")=="DONE")j.remove("customerMobile")
   }
   return copy
  }
@@ -62,6 +70,10 @@ object Demo {
     require(mode!="DECLINE"){"Test payment declined"}
     q.put("paymentMethod",method)
     require(q.getString("address").trim().length in 5..200)
+    if(!q.isNull("customerName")||!q.isNull("customerMobile")){
+     val contact=bookingContact(q.optString("customerName",""),q.optString("customerMobile",""))
+     q.put("customerName",contact.first).put("customerMobile",contact.second)
+    }
     var total=0
     val cart=q.getJSONObject("cart")
     require(cart.length()>0)

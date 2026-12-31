@@ -1,6 +1,13 @@
 import os,re,subprocess,time,xml.etree.ElementTree as ET
 package_prefix=os.environ.get('RC_PACKAGE_PREFIX','com.ruralcompany.preview')
 def adb(*args):
+ # Retry only read-only IME diagnostics after a transient ADB disconnect.
+ if tuple(args)==('shell','dumpsys','input_method'):
+  for attempt in range(3):
+   try: return subprocess.check_output(['adb',*args],timeout=20)
+   except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
+    if attempt==2: raise
+    subprocess.run(['adb','wait-for-device'],check=True,timeout=25)
  return subprocess.check_output(['adb',*args])
 def find(text, scroll=False):
  for attempt in range(8 if scroll else 6):
@@ -92,6 +99,7 @@ adb('shell','input','text','SampleTown')
 if b'mInputShown=true' in adb('shell','dumpsys','input_method'):
  adb('shell','input','keyevent','4')
 find("Step 1 of 4")
+find("Demo customer",scroll=True)
 click("Continue to schedule",scroll=True)
 find("Step 2 of 4")
 screenshot("schedule")
@@ -127,12 +135,14 @@ screenshot("confirmed")
 click("View bookings")
 find("Awaiting partner")
 adb('shell','am','start','-W','-n',f'{package_prefix}.partner/rc.Main')
-find('Accept job')
+find('Customer name and address available after acceptance',scroll=True)
 screenshot('partner')
-click('Accept job')
+click('Accept job',scroll=True)
 exact_button('Confirm')
+find('Booked by: Demo customer',scroll=True)
+find('SampleTown',scroll=True)
 find('Navigate with Google Maps',scroll=True)
-find('SampleTown')
+screenshot('partner-accepted')
 for step in ['Start work','Complete']:
  click(step,scroll=True)
  exact_button('Confirm')

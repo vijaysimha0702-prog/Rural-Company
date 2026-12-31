@@ -25,11 +25,12 @@ def run():
  call('jobs/'+q['id']+'/CANCELLED',data={})
  assert call('state')['jobs'][0]['payment']=='TEST_REFUNDED'
  q['id']=str(uuid.uuid4())
- q.update(latitude=12.0,longitude=77.0,paymentMethod='PHONEPE')
+ q.update(latitude=12.0,longitude=77.0,paymentMethod='PHONEPE',customerName='Sample Customer',customerMobile='9000000000')
+ call('jobs',data=dict(q,customerMobile='123'),expected=400)
  call('jobs',data=dict(q,coupon='INVALID'),expected=400)
  assert call('jobs',data=dict(q,coupon='RURAL10'))['total']==1114
  job=next(j for j in call('state','PARTNER')['jobs'] if j['id']==q['id'])
- assert job['address']=='' and job['latitude'] is None and job['longitude'] is None
+ assert job['address']=='' and job['latitude'] is None and job['longitude'] is None and job['customerName'] is None and job['customerMobile'] is None
  path='jobs/'+q['id']+'/'
  call(path+'ACCEPTED','CUSTOMER',{},403)
  call(path+'DONE','PARTNER',{},409)
@@ -40,7 +41,7 @@ def run():
    return False
  with concurrent.futures.ThreadPoolExecutor(8) as pool: assert sum(pool.map(accept,range(8)))==1
  job=next(j for j in call('state','PARTNER')['jobs'] if j['id']==q['id'])
- assert job['address']==q['address'] and job['latitude']==12.0 and job['longitude']==77.0 and job['paymentMethod']=='PHONEPE'
+ assert job['address']==q['address'] and job['latitude']==12.0 and job['longitude']==77.0 and job['paymentMethod']=='PHONEPE' and job['customerName']=='Sample Customer' and job['customerMobile']=='+919000000000'
  new_slot=(datetime.date.today()+datetime.timedelta(days=11)).isoformat()+'T12:00'
  call(path+'RESCHEDULE','CUSTOMER',{'slot':new_slot})
  assert any(j['id']==q['id'] and j['slot']==new_slot and j['noCall'] for j in call('state')['jobs'])

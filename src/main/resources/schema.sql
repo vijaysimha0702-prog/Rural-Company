@@ -6,3 +6,6 @@ alter table jobs add column if not exists rating integer check(rating between 1 
 alter table jobs add column if not exists latitude double precision;
 alter table jobs add column if not exists longitude double precision;
 alter table jobs add column if not exists payment_method varchar(25);
+
+alter table jobs add column if not exists customer_name varchar(100);
+alter table jobs add column if not exists customer_mobile varchar(20);
