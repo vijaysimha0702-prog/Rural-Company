@@ -553,7 +553,7 @@ class Main:Activity(){
          pay.addView(RadioButton(this@Main).apply{id=1000+i;text=name;minHeight=dp(48)})
         }
         pay.check(1000+payIndex);pay.setOnCheckedChangeListener{_,id->if(id-1000 in paymentMethods.indices)payIndex=id-1000};addView(pay)
-        with(explore){action(if(editFromReview)"Save payment" else "Review booking"){payIndex=(pay.checkedRadioButtonId-1000).coerceIn(paymentMethods.indices);checkoutNext()}}
+        root.panel(box=true).apply{with(explore){action(if(editFromReview)"Save payment" else "Review booking"){payIndex=(pay.checkedRadioButtonId-1000).coerceIn(paymentMethods.indices);checkoutNext()}}}
        }
        3->{
         label("Check the service, address and time before confirming.",14)
