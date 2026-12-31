@@ -1,6 +1,12 @@
 package rc
 
 import android.app.AlertDialog
+import android.app.Dialog
+import android.graphics.drawable.ColorDrawable
+import android.view.Window
+import android.view.WindowManager
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.security.keystore.KeyGenParameterSpec
@@ -54,7 +60,7 @@ class AccountAuth(private val a:Main){
  private var session:Session?=null
  private var profile:JSONObject?=null
  private var emailVerified=false
- private var dialog:AlertDialog?=null
+ private var dialog:Dialog?=null
  private lateinit var panel:LinearLayout
  private var working=false
  private var mode="login"
@@ -125,9 +131,23 @@ class AccountAuth(private val a:Main){
   mode="login";message=""
   panel=LinearLayout(a).apply{orientation=1;isFocusableInTouchMode=true;setPadding(a.dp(22),a.dp(18),a.dp(22),a.dp(18))}
   val scroll=ScrollView(a).apply{addView(panel);isFillViewport=true}
-  dialog=AlertDialog.Builder(a).setView(scroll).create()
-  dialog!!.show();dialog!!.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-  draw();panel.requestFocus()
+  // A standard Dialog does not automatically set ALT_FOCUSABLE_IM when the
+  // view is initially empty (AlertDialog does). Populate fields before show.
+  val d=Dialog(a);dialog=d
+  d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+  d.setContentView(scroll)
+  draw()
+  d.window?.apply{
+   clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+   setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED)
+   setBackgroundDrawable(ColorDrawable(Color.WHITE))
+  }
+  panel.requestFocus()
+  d.show()
+  d.window?.apply{
+   setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT)
+   clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+  }
   val token=session?.refresh?:vault.read()
   if(token!=null)runTask("Restoring your account…"){val fresh=renew(token);store(fresh);load(fresh);""}
  }
@@ -138,7 +158,13 @@ class AccountAuth(private val a:Main){
  private fun field(label:String,value:String="",type:Int=InputType.TYPE_CLASS_TEXT):EditText{
   text(label,13,true)
   return EditText(a).apply{
-   hint=label;setText(value);inputType=type;isSingleLine=true;textSize=16f
+   hint=label;contentDescription=label;setText(value);isSingleLine=true;inputType=type;textSize=16f
+   isFocusable=true;isFocusableInTouchMode=true;showSoftInputOnFocus=true
+   setOnClickListener{
+    requestFocus()
+    // A tap must bring up the IME even if this field was already focused.
+    post{if(isAttachedToWindow&&hasFocus())a.getSystemService(InputMethodManager::class.java).showSoftInput(this,InputMethodManager.SHOW_IMPLICIT)}
+   }
    setTextColor(a.ink);setPadding(a.dp(12),0,a.dp(12),0)
    background=GradientDrawable().apply{setColor(Color.rgb(246,249,249));cornerRadius=a.dp(10).toFloat();setStroke(a.dp(1),Color.rgb(197,211,211))}
    panel.addView(this,LinearLayout.LayoutParams(-1,a.dp(50)))
@@ -155,7 +181,9 @@ class AccountAuth(private val a:Main){
  private fun validEmail(email:String)=android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()
  private fun showError(s:String){a.notice(s)}
  private fun draw(){
-  panel.removeAllViews();dialog?.setCancelable(!working);dialog?.setCanceledOnTouchOutside(!working)
+  // Close the IME before replacing inputs, e.g. switching login/register.
+  panel.findFocus()?.let{a.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken,0)}
+  panel.removeAllViews();panel.requestFocus();dialog?.setCancelable(!working);dialog?.setCanceledOnTouchOutside(!working)
   text("Rural Company",15,true)
   if(working){text(message,20,true);panel.addView(ProgressBar(a));return}
   val s=session

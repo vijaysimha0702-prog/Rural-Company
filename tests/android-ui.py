@@ -171,13 +171,57 @@ for attempt in range(8):
 else:
  screenshot("failure")
  raise AssertionError("Profile icon did not open account")
+# Test actual keyboard visibility. The emulator may expose a hardware keyboard.
+adb("shell","settings","put","secure","show_ime_with_hard_keyboard","1")
+def tap_edit(label):
+ for _ in range(5):
+  adb("shell","uiautomator","dump","/sdcard/fields.xml")
+  nodes=ET.fromstring(adb("exec-out","cat","/sdcard/fields.xml")).iter("node")
+  for n in nodes:
+   if n.get("class")=="android.widget.EditText" and label in (n.get("content-desc"),n.get("text"),n.get("hint")):
+    x,y,u,v=map(int,re.findall(r"\d+",n.get("bounds")))
+    if u>x and v>y:
+     adb("shell","input","tap",str((x+u)//2),str((y+v)//2))
+     return
+  time.sleep(1)
+ screenshot("failure")
+ raise AssertionError("Editable field is not visible: "+label)
+def require_keyboard():
+ for _ in range(12):
+  state=adb("shell","dumpsys","input_method").decode(errors="replace")
+  if re.search(r"(?:mInputShown|mIsInputViewShown)=true\b",state):
+   return
+  time.sleep(1)
+ screenshot("keyboard-failure")
+ raise AssertionError("On-screen keyboard did not open")
+def hide_keyboard():
+ adb("shell","input","keyevent","4")
+ time.sleep(1)
 click("Sign in / Register / Profile")
 find("Welcome back")
-find("Email address")
+tap_edit("Email address")
+require_keyboard()
+adb("shell","input","text","sample")
+find("sample")
+screenshot("account-login-keyboard")
+hide_keyboard()
+find("Welcome back")
 screenshot("account-login")
 click("New customer? Register",scroll=True)
 find("Create your account")
-find("Mobile number",scroll=True)
+tap_edit("Full name")
+require_keyboard()
+adb("shell","input","text","Sample")
+find("Sample")
+screenshot("account-register-keyboard")
+hide_keyboard()
+tap_edit("Mobile number")
+require_keyboard()
+adb("shell","input","text","9876543210")
+find("9876543210")
+screenshot("account-phone-keyboard")
+hide_keyboard()
+find("Create your account")
 screenshot("account-register")
 # No live credentials, registration, SMS or personal data used by CI.
 adb("shell","input","keyevent","4")
