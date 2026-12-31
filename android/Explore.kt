@@ -16,7 +16,9 @@ class Explore(val a:Main){
  val gold=Color.rgb(255,210,134)
  val muted=Color.rgb(83,103,113)
  val white=Color.WHITE
- val soft=Color.rgb(242,246,247)
+ val soft=Color.rgb(246,249,248)
+ val border=Color.rgb(221,231,229)
+ val mint=Color.rgb(232,246,240)
  val prefs=a.getSharedPreferences("explore",0)
  var group=-1
  var current=1
@@ -49,6 +51,7 @@ class Explore(val a:Main){
  fun dp(n:Int)=a.dp(n)
  fun res(s:String)=a.resources.getIdentifier(s,"drawable",a.packageName)
  fun shape(color:Int,r:Int=16)=GradientDrawable().apply{setColor(color);cornerRadius=dp(r).toFloat()}
+ fun card(color:Int=white,r:Int=16)=shape(color,r).apply{setStroke(dp(1),border)}
  fun View.pad(x:Int,y:Int=x)=setPadding(dp(x),dp(y),dp(x),dp(y))
  fun LinearLayout.place(v:View,w:Int=-1,h:Int=-2,weight:Float=0f){
   addView(v,LinearLayout.LayoutParams(if(w>0)dp(w) else w,if(h>0)dp(h) else h,weight))
@@ -63,7 +66,8 @@ class Explore(val a:Main){
  fun LinearLayout.txt(s:String,sz:Int=14,col:Int=navy,bold:Boolean=false,weight:Float=0f):TextView{
   val t=TextView(a);t.text=s;t.textSize=sz.toFloat();t.setTextColor(col)
   t.includeFontPadding=false
-  if(bold)t.typeface=Typeface.create("sans-serif-medium",Typeface.NORMAL)
+  t.typeface=Typeface.create(if(bold)"sans-serif-medium" else "sans-serif",Typeface.NORMAL)
+  t.setLineSpacing(dp(2).toFloat(),1f)
   place(t,if(weight>0)0 else -2,-2,weight)
   return t
  }
@@ -135,7 +139,7 @@ class Explore(val a:Main){
   box{
    setBackgroundColor(navy);setPadding(dp(16),dp(4),dp(16),dp(12))
    box(true){
-    background=shape(white,26);pad(15,14)
+    background=shape(white,14);pad(15,14)
     pic("ic_search",20,20,0,muted);gap(10)
     txt("Search for a service",16,muted)
     tap{group=-1;term="";go("Search")}
@@ -149,8 +153,8 @@ class Explore(val a:Main){
   val banner=LinearLayout(a);banner.orientation=1;banner.gravity=Gravity.CENTER_VERTICAL
   banner.background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(navy,0x9506293B.toInt(),0x0006293B))
   banner.pad(20,15)
-  banner.txt("Home & farm",27,white,true).typeface=Typeface.create("serif",Typeface.BOLD)
-  banner.txt("care at your door",22,white).typeface=Typeface.create("serif",Typeface.NORMAL)
+  banner.txt("Home & farm",28,white,true)
+  banner.txt("care at your door",21,white)
   banner.gap(12)
   banner.txt("Explore services   →",13,navy,true).apply{background=shape(gold,20);pad(14,9)}
   frame.addView(banner,FrameLayout.LayoutParams(-1,-2))
@@ -193,7 +197,7 @@ class Explore(val a:Main){
       val k=i*4+j
       box(false,0,1f){
        gravity=Gravity.CENTER;pad(3,7)
-       pic("category"+k,-1,63).apply{scaleType=ImageView.ScaleType.FIT_CENTER}
+       pic("category"+k,-1,63,12).apply{scaleType=ImageView.ScaleType.FIT_CENTER;background=card(soft,12)}
        gap(6);txt(categories[k].title,13,navy,true).gravity=Gravity.CENTER
        tap{group=k;term="";if(k==2)repairMenu() else go("Services")}
       }
@@ -211,15 +215,15 @@ class Explore(val a:Main){
   rail(listOf(7,5,6));gap(20)
  }
  fun LinearLayout.top(s:String){
-  box(true){iconButton("back","Back"){back()};gap(6);txt(s,21,navy,true,1f)}
-  gap(14)
+  box(true){iconButton("back","Back"){back()};gap(8);txt(s,23,navy,true,1f)}
+  gap(9);place(View(a).apply{setBackgroundColor(border)},-1,1);gap(12)
  }
  fun isSaved(id:Int)=prefs.getBoolean("save$id",false)
  fun LinearLayout.serviceRow(s:JSONObject){
   val id=s.getInt("id");val name=when(id){1->"AC service & repair";3->"Electrician";else->s.getString("name")}
   box(true){
-   pad(0,12)
-   pic(serviceImage(id),78,78,14);gap(12)
+   background=card(white,15);pad(10,12)
+   pic(serviceImage(id),70,70,12);gap(10)
    box(false,0,1f){
     txt(name,16,navy,true);gap(5)
     txt(if(id==1)"Cleaning, repair, installation" else "₹"+s.getInt("price")+"   ·   "+duration(id),14,muted)
@@ -233,14 +237,14 @@ class Explore(val a:Main){
    }
    tap{open(id)}
   }
-  place(View(a).apply{setBackgroundColor(soft)},-1,1)
+  gap(8)
  }
  fun browse(page:LinearLayout)=with(page){
   pad(16,14)
   val category=categories.getOrNull(group)
   val saved=a.tab=="Saved"
   top(if(saved)"Saved services" else category?.title?:"All services")
-  val search=EditText(a);search.background=shape(soft);search.setTextColor(navy);search.setHintTextColor(muted)
+  val search=EditText(a);search.background=card(soft,12);search.setTextColor(navy);search.setHintTextColor(muted)
   search.hint="Try tap, wiring or tractor";search.isSingleLine=true;search.textSize=15f;search.pad(14,12)
   search.setText(term);search.setSelection(term.length)
   place(search);gap(8)
@@ -270,7 +274,7 @@ class Explore(val a:Main){
  fun acPage(page:LinearLayout)=with(page){
   pad(16,12);top("AC care")
   box(true){
-   background=shape(soft,18);pad(12,12)
+   background=card(mint,18);pad(12,12)
    box(false,0,1f){
     txt("Keep your home cool",23,navy,true);gap(6)
     txt("Cleaning, fault diagnosis, installation and removal.",14,muted)
@@ -285,7 +289,7 @@ class Explore(val a:Main){
    if(options.isEmpty())continue
    val selected=selectedInFamily(family)
    box{
-    background=shape(soft,16);pad(14,12)
+    background=card(white,16);pad(14,12)
     box(true){
      box(false,0,1f){
       txt(acTitle(family),18,navy,true);gap(4)
@@ -293,7 +297,7 @@ class Explore(val a:Main){
       txt((if(options.size>1)"From " else "")+"₹"+min+"  ·  "+if(family==1)"1–9 AC units" else if(options.size>1)"${options.size} choices" else duration(family),14,teal,true)
      }
      gap(8)
-     txt(if(selected.isEmpty())"Choose" else "Edit",14,teal,true).apply{background=shape(white,12);pad(14,12);tap{openAc(family)}}
+     txt(if(selected.isEmpty())"Choose" else "Edit",14,teal,true).apply{background=shape(mint,10);pad(14,12);tap{openAc(family)}}
     }
     gap(7)
     txt(when(family){1->"Foam and water-jet cleaning, filter care and basic gas check.";33->"Tell us what the AC is doing. Inspection and repair estimate.";34->"Leak inspection and compatible refrigerant refill.";35->"Select split or window AC installation.";else->"Select split or window AC removal."},14,muted)
@@ -352,7 +356,7 @@ class Explore(val a:Main){
   }else for(item in options){choice(item);gap(7)}
   gap(12)
   box{
-   background=shape(soft,16);pad(14,12)
+   background=card(mint,16);pad(14,12)
    summary=txt("",20,navy,true)
    gap(4);saveLabel=txt("",13,teal,true)
    gap(14);txt("What’s included",16,navy,true);gap(5);included=txt("",14,muted)
@@ -385,7 +389,7 @@ class Explore(val a:Main){
   titleRow(s.getString("name"),if(isSaved(id))"Saved ✓" else "♡  Save"){
    prefs.edit().putBoolean("save$id",!isSaved(id)).apply();a.render()
   }
-  txt("₹"+s.getInt("price")+"   ·   About "+duration(id),17,teal,true)
+  txt("₹"+s.getInt("price")+"   ·   About "+duration(id),19,teal,true).apply{background=shape(mint,10);pad(12,9)}
   gap(18);txt("What’s included",17,navy,true);gap(6)
   txt(spec(id)?.scope.orEmpty(),15,muted).setLineSpacing(dp(3).toFloat(),1f)
   gap(8);txt("Not included",15,navy,true);txt(spec(id)?.excludes.orEmpty(),14,muted)
@@ -436,7 +440,7 @@ class Explore(val a:Main){
   txt(s,20,teal,true).apply{background=shape(soft);gravity=Gravity.CENTER;layoutParams.width=dp(48);layoutParams.height=dp(48);tap(f)}
  }
  fun LinearLayout.action(s:String,f:()->Unit){
-  txt(s,16,white,true).apply{background=shape(teal,14);layoutParams.width=-1;gravity=Gravity.CENTER;pad(8,15);tap(f)}
+  txt(s,16,white,true).apply{background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF),shape(teal,12),null);layoutParams.width=-1;minHeight=dp(50);gravity=Gravity.CENTER;pad(10,14);tap(f)}
  }
  val electricalTasks=listOf(
   "Switches & sockets" to listOf("Plug replacement" to listOf(200,201),"Switch and socket fitting" to listOf(202,224,203,225),"Switchboard repair" to listOf(204,205,206,114),"Surface switchbox" to listOf(207),"Fan regulator" to listOf(208)),
@@ -485,10 +489,11 @@ class Explore(val a:Main){
   for((name,ids) in electricalTasks[electricalSection].second){
    val available=ids.filter{service(it)!=null};if(available.isEmpty())continue
    val count=available.sumOf{a.cart[it]?:0}
-   box{pad(12,14);background=shape(soft,16)
+   box{pad(12,14);background=card(white,16)
     box(true){
+     pic(serviceImage(available.first()),54,54,10);gap(9)
      box(false,0,1f){txt(name,18,navy,true).apply{tap{electricalSheet(name,available)}};gap(8);txt("From ₹"+available.minOf{price(it)}+" · "+available.size+" options",14,muted)}
-     txt(if(count>0)"$count selected" else "Choose",15,teal,true).apply{background=shape(white,10);pad(12,12);tap{electricalSheet(name,available)}}
+     txt(if(count>0)"$count selected" else "Choose",15,teal,true).apply{background=shape(mint,10);pad(10,12);tap{electricalSheet(name,available)}}
     }
     gap(10);txt("See service details",14,teal,true).apply{tap{electricalSheet(name,available)}}
    };gap(10)
@@ -509,12 +514,12 @@ class Explore(val a:Main){
    with(body){
     ids.filter{service(it)!=null}.forEach{id->
      val info=spec(id)!!
-     box{background=shape(soft,14);pad(12,12)
-      txt(info.name,17,navy,true);gap(7);txt("₹"+price(id)+" · "+duration(id),15,teal,true);gap(6);txt(info.scope,14,muted)
+     box{background=card(white,14);pad(12,12)
+      box(true){pic(serviceImage(id),60,60,10);gap(10);box(false,0,1f){txt(info.name,17,navy,true);gap(7);txt("₹"+price(id)+" · "+duration(id),15,teal,true)}};gap(6);txt(info.scope,14,muted)
       gap(8);box(true){
        val n=a.cart[id]?:0
        if(n>0){iconText("−"){if(n==1)a.cart.remove(id) else a.cart[id]=n-1;refresh()};gap(12);txt("$n",17,navy,true);gap(12)}
-       txt(if(n==0)"Add "+info.name.lowercase() else "+",15,teal,true).apply{background=shape(white,10);pad(10,12);tap{if(n<9){a.cart[id]=n+1;refresh()}}}
+       txt(if(n==0)"Add "+info.name.lowercase() else "+",15,teal,true).apply{background=shape(mint,10);pad(10,12);tap{if(n<9){a.cart[id]=n+1;refresh()}}}
       }
      };gap(10)
     }
@@ -564,7 +569,7 @@ class Explore(val a:Main){
  }
  private fun LinearLayout.accountQuick(icon:String,title:String,detail:String,task:()->Unit){
   box(false,0,1f){
-   background=shape(soft,18);pad(13,14)
+   background=card(white,16);pad(13,14)
    pic("ic_"+icon,28,28,0,teal);gap(10)
    txt(title,16,navy,true);gap(4);txt(detail,12,muted)
    tap(task);contentDescription=title
@@ -574,7 +579,7 @@ class Explore(val a:Main){
   pad(16,14);top("My account")
   val saved=a.accountAuth.summary()
   box{
-   background=shape(Color.rgb(16,67,54),20);pad(17,17)
+   background=shape(navy,20);pad(17,17)
    box(true){
     val initial=saved?.name?.trim()?.firstOrNull()?.uppercaseChar()?.toString()?:"RC"
     txt(initial,22,Color.rgb(16,67,54),true).apply{layoutParams=LinearLayout.LayoutParams(dp(50),dp(50));gravity=Gravity.CENTER;background=shape(Color.rgb(240,234,214),25)}
@@ -632,16 +637,16 @@ class Explore(val a:Main){
    box{pad(14,6);action("$count "+(if(count==1)"item" else "items")+"   ·   ₹$total       View cart   →"){go("Cart")}}
   }
   box(true){
-   setBackgroundColor(white);elevation=dp(6).toFloat();pad(4,4)
+   background=card(white,0);elevation=dp(3).toFloat();pad(4,5)
    val tabs=listOf("Home","Services","Jobs","Cart","Account")
    tabs.forEachIndexed{i,t->
     val active=a.tab==t||(t=="Services"&&a.tab in listOf("Search","Detail","Ac","AcOptions","Electrical"))
     val color=if(active)teal else muted
     box(false,0,1f){
      gravity=Gravity.CENTER;pad(0,7)
-     if(active)background=shape(Color.rgb(231,247,242),16)
+     if(active)background=shape(mint,12)
      pic("ic_"+listOf("home","grid","calendar","bag","person")[i],22,22,0,color)
-     gap(5);txt(listOf("Home","Services","Bookings","Cart","Account")[i],11,color,active)
+     gap(5);txt(listOf("Home","Services","Bookings","Cart","Account")[i],12,color,active)
      tap{group=-1;term="";go(t);if(t=="Jobs")a.request()}
     }
    }

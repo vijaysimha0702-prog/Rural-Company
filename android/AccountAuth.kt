@@ -186,7 +186,7 @@ class AccountAuth(private val a:Main){
   d.window?.apply{
    clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
    setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED)
-   setBackgroundDrawable(ColorDrawable(Color.WHITE))
+   setBackgroundDrawable(a.surface(Color.WHITE,20))
   }
   panel.requestFocus()
   d.show()
@@ -198,7 +198,7 @@ class AccountAuth(private val a:Main){
  }
  private fun text(s:String,size:Int=14,bold:Boolean=false):TextView=TextView(a).apply{
   text=s;textSize=size.toFloat();setTextColor(if(bold)a.ink else Color.rgb(83,103,113))
-  if(bold)setTypeface(null,1);setPadding(0,a.dp(6),0,a.dp(6));panel.addView(this)
+  typeface=android.graphics.Typeface.create(if(bold)"sans-serif-medium" else "sans-serif",0);setLineSpacing(a.dp(2).toFloat(),1f);setPadding(0,a.dp(6),0,a.dp(6));panel.addView(this)
  }
  private fun field(label:String,value:String="",type:Int=InputType.TYPE_CLASS_TEXT):EditText{
   text(label,13,true)
@@ -210,15 +210,16 @@ class AccountAuth(private val a:Main){
     // A tap must bring up the IME even if this field was already focused.
     post{if(isAttachedToWindow&&hasFocus())a.getSystemService(InputMethodManager::class.java).showSoftInput(this,InputMethodManager.SHOW_IMPLICIT)}
    }
-   setTextColor(a.ink);setPadding(a.dp(12),0,a.dp(12),0)
-   background=GradientDrawable().apply{setColor(Color.rgb(246,249,249));cornerRadius=a.dp(10).toFloat();setStroke(a.dp(1),Color.rgb(197,211,211))}
+   setTextColor(a.ink);setHintTextColor(a.secondary);setPadding(a.dp(12),0,a.dp(12),0)
+   background=a.surface(Color.WHITE,12,a.line)
    panel.addView(this,LinearLayout.LayoutParams(-1,a.dp(50)))
   }
  }
  private fun button(label:String,primary:Boolean=true,action:()->Unit){
   val b=Button(a).apply{
    text=label;isAllCaps=false;textSize=15f;setTextColor(if(primary)Color.WHITE else a.green)
-   background=GradientDrawable().apply{setColor(if(primary)a.green else Color.rgb(239,247,244));cornerRadius=a.dp(12).toFloat()}
+   typeface=android.graphics.Typeface.create("sans-serif-medium",0);stateListAnimator=null
+   background=a.surface(if(primary)a.green else a.mint,12,if(primary)null else a.line)
    setOnClickListener{if(!working)action()}
   }
   panel.addView(b,LinearLayout.LayoutParams(-1,a.dp(49)).apply{topMargin=a.dp(10)})
@@ -229,13 +230,13 @@ class AccountAuth(private val a:Main){
   // Close the IME before replacing inputs, e.g. switching login/register.
   panel.findFocus()?.let{a.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken,0)}
   panel.removeAllViews();panel.requestFocus();dialog?.setCancelable(!working);dialog?.setCanceledOnTouchOutside(!working)
-  text("Rural Company",15,true)
+  text(if(a.partner)"Rural Partner" else "Rural Company",15,true).apply{setTextColor(a.green);letterSpacing=0.08f}
   if(working){text(message,20,true);panel.addView(ProgressBar(a));return}
   val s=session
   if(s!=null){
    text(if(profile!=null)"My profile" else "Complete your profile",25,true)
    text(s.email,16)
-   text(if(emailVerified)"Email verified" else "Email not verified",15,true)
+   text(if(emailVerified)"Email verified" else "Email not verified",14,true).apply{setTextColor(if(emailVerified)a.green else Color.rgb(125,83,20));background=a.surface(if(emailVerified)a.mint else Color.rgb(255,245,222),10);setPadding(a.dp(10),a.dp(8),a.dp(10),a.dp(8))}
    if(message.isNotBlank())text(message)
    if(!emailVerified){
     text("Check that this is an email address you can access. If messages are missing, search Spam and All Mail for Rural Company.")

@@ -20,7 +20,14 @@ class Main:Activity(){
  val accountAuth by lazy{AccountAuth(this)}
  val green=Color.rgb(0,106,93)
  val ink=Color.rgb(6,41,59)
- val cream=Color.rgb(244,247,248)
+ val cream=Color.rgb(247,249,248)
+ val secondary=Color.rgb(73,91,98)
+ val line=Color.rgb(222,232,231)
+ val mint=Color.rgb(232,246,240)
+ private var bookingFilter=0
+ fun surface(color:Int=Color.WHITE,radius:Int=16,outline:Int?=null)=GradientDrawable().apply{
+  setColor(color);cornerRadius=dp(radius).toFloat();outline?.let{setStroke(dp(1),it)}
+ }
  val cart=mutableMapOf<Int,Int>()
  var data=Demo.initial()
  var tab="Home"
@@ -129,31 +136,38 @@ class Main:Activity(){
   l.orientation=if(horizontal)0 else 1
   l.gravity=Gravity.CENTER_VERTICAL
   if(box){
-   l.background=GradientDrawable().apply{setColor(Color.WHITE);cornerRadius=dp(18).toFloat()}
-   l.setPadding(dp(12),dp(10),dp(12),dp(10))
+   l.background=surface(Color.WHITE,18,line)
+   l.setPadding(dp(14),dp(12),dp(14),dp(12))
   }
   addView(l,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(9)})
   return l
  }
  fun LinearLayout.label(s:String,size:Int=15,bold:Boolean=false,stretch:Boolean=false):TextView{
   val v=TextView(context)
-  v.text=s;v.textSize=size.toFloat();v.setTextColor(if(bold)ink else green)
-  if(bold)v.setTypeface(null,1)
+  v.text=s;v.textSize=size.toFloat();v.setTextColor(if(bold)ink else secondary)
+  v.includeFontPadding=false;v.setLineSpacing(dp(2).toFloat(),1f)
+  v.typeface=android.graphics.Typeface.create(if(bold)"sans-serif-medium" else "sans-serif",0)
   v.setPadding(0,dp(5),0,dp(5))
   addView(v,LinearLayout.LayoutParams(if(stretch)0 else -1,-2,if(stretch)1f else 0f))
   return v
  }
  fun LinearLayout.btn(s:String,wide:Boolean=false,action:()->Unit){
   val v=Button(context)
-  v.text=s;v.isAllCaps=false;v.textSize=14f;v.setTextColor(Color.WHITE)
-  v.background=GradientDrawable().apply{setColor(green);cornerRadius=dp(14).toFloat()}
+  val quiet=s in listOf("Refresh","Account","Demo","Cloud","Server","Back","Reschedule","View receipt","Remove","−","+","Check for updates","Continue shopping","Call customer","Preview in Google Maps","Set map coordinates","Edit address","Edit time","Edit payment","Edit cart","Add more services","Edit package","View location in Google Maps")
+  val danger=s=="Cancel booking"||s=="Remove map pin"
+  val fg=if(danger)Color.rgb(151,49,41) else if(quiet)green else Color.WHITE
+  val bg=if(danger)Color.rgb(255,242,240) else if(quiet)Color.WHITE else green
+  v.text=s;v.isAllCaps=false;v.textSize=14f;v.setTextColor(fg)
+  v.typeface=android.graphics.Typeface.create("sans-serif-medium",0);v.stateListAnimator=null
+  v.background=android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22006A5D),surface(bg,12,if(quiet||danger)line else null),null)
   v.minWidth=dp(44);v.minimumWidth=dp(44);v.setPadding(dp(10),0,dp(10),0)
   v.setOnClickListener{if(!busy)action()}
   addView(v,LinearLayout.LayoutParams(if(wide)0 else -2,dp(48),if(wide)1f else 0f).apply{setMargins(dp(2),dp(3),dp(2),dp(3))})
  }
  fun LinearLayout.field(h:String,s:String=""):EditText{
-  val v=EditText(context);v.hint=h;v.setText(s);v.isSingleLine=true;v.setTextColor(ink)
-  addView(v,LinearLayout.LayoutParams(-1,-2));return v
+  val v=EditText(context);v.hint=h;v.setText(s);v.isSingleLine=true;v.setTextColor(ink);v.setHintTextColor(secondary);v.textSize=15f
+  v.background=surface(Color.WHITE,12,line);v.setPadding(dp(12),dp(10),dp(12),dp(10));v.minHeight=dp(48)
+  addView(v,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(6)});return v
  }
  fun LinearLayout.pick(items:List<String>,index:Int):Spinner{
   val v=Spinner(context);v.adapter=ArrayAdapter(context,android.R.layout.simple_spinner_dropdown_item,items)
@@ -444,8 +458,8 @@ class Main:Activity(){
    val bars=w.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
    v.setPadding(x+bars.left,y+bars.top,x+bars.right,y+bars.bottom);w
   }
-  if(partner)root.panel(true).apply{
-   label(if(partner)"Rural Partner" else "Rural Company",22,true,true)
+  if(partner)root.panel(true,true).apply{
+   label("Rural Partner",20,true,true)
    btn("Account"){accountAuth.open()}
    btn(if(firebaseMode())"Cloud" else if(url=="")"Demo" else "Server"){tab="Connect";render()}
   }
@@ -467,7 +481,9 @@ class Main:Activity(){
    }
   }else with(page){
    if(!partner)setPadding(dp(16),dp(12),dp(16),dp(12))
-   label(if(firebaseMode())"Firebase cloud test bookings  •  No real payment or dispatch" else if(url.isBlank())"On-device demo  •  Use sample data only" else "Test server",13)
+   label(if(firebaseMode())"Firebase cloud test bookings  •  No real payment or dispatch" else if(url.isBlank())"On-device demo  •  Use sample data only" else "Test server",12).apply{
+    background=surface(mint,10);setTextColor(green);setPadding(dp(10),dp(8),dp(10),dp(8))
+   }
    when(tab){
     "Connect"->{
      label("Booking connection",26,true)
@@ -487,7 +503,21 @@ class Main:Activity(){
     }
     "Jobs"->{
      panel(true).apply{label(if(partner)"Work queue" else "My bookings",24,true,true);btn("Refresh"){request()}}
-     label(if(partner)"Status updates every 15 seconds" else "Bookings update automatically",13)
+     label(if(partner)"Status updates every 15 seconds" else "Bookings update automatically",12)
+     val activeStatuses=listOf("OPEN","ACCEPTED","STARTED")
+     val all=(0 until jobs.length()).map{jobs.getJSONObject(it)}
+     val activeCount=all.count{it.optString("status") in activeStatuses}
+     if(all.isNotEmpty())panel(true).apply{
+      listOf("All" to all.size,"Active" to activeCount,"Past" to (all.size-activeCount)).forEachIndexed{i,(name,count)->
+       val selected=bookingFilter==i
+       val chip=TextView(this@Main).apply{
+        text="$name ($count)";textSize=14f;gravity=Gravity.CENTER;setTextColor(if(selected)Color.WHITE else green)
+        typeface=android.graphics.Typeface.create("sans-serif-medium",0);background=surface(if(selected)green else Color.WHITE,12,if(selected)null else line)
+        setOnClickListener{bookingFilter=i;render()}
+       }
+       addView(chip,LinearLayout.LayoutParams(0,dp(44),1f).apply{setMargins(dp(2),0,dp(2),0)})
+      }
+     }
      if(partner&&!firebaseMode()&&url.isBlank())btn("Sign in for cloud jobs"){accountAuth.open()}
      if(partner&&firebaseMode()&&!data.optBoolean("partnerApproved")){
       panel(box=true).apply{
@@ -505,19 +535,26 @@ class Main:Activity(){
       label("Accept a request to reveal the customer and open directions.",13)
      }
      if(jobs.length()==0)label(if(partner&&firebaseMode())"New cloud requests appear here after partner approval." else if(partner)"Install the customer app on this phone and book a service, then refresh." else "Your first booking will appear here.")
-     val ordered=(jobs.length()-1 downTo 0).map{jobs.getJSONObject(it)}.let{entries->
+     val ordered=all.asReversed().filter{when(bookingFilter){1->it.optString("status") in activeStatuses;2->it.optString("status") !in activeStatuses;else->true}}.let{entries->
       if(partner)entries.sortedBy{when(it.optString("status")){"STARTED"->0;"ACCEPTED"->1;"OPEN"->2;else->3}} else entries
      }
+     if(all.isNotEmpty()&&ordered.isEmpty())panel(box=true).apply{label(if(bookingFilter==1)"No active bookings" else "No past bookings",18,true);label("Use the All filter to see other bookings.",13)}
      for(j in ordered){
       val status=j.getString("status")
       panel(box=true).apply{
-       label((mapOf("OPEN" to "Awaiting partner","ACCEPTED" to "Accepted","STARTED" to "In progress","DONE" to "Completed","CANCELLED" to "Cancelled")[status]?:status)+"   /   "+j.getString("slot").replace("T","  "),14)
-       label(j.getString("items"),18,true)
+       val statusName=mapOf("OPEN" to "Awaiting partner","ACCEPTED" to "Accepted","STARTED" to "In progress","DONE" to "Completed","CANCELLED" to "Cancelled")[status]?:status
+       val statusColor=when(status){"OPEN"->Color.rgb(125,83,20);"CANCELLED"->Color.rgb(151,49,41);"STARTED"->Color.rgb(34,79,137);else->green}
+       val statusBg=when(status){"OPEN"->Color.rgb(255,245,222);"CANCELLED"->Color.rgb(255,239,236);"STARTED"->Color.rgb(232,240,255);else->mint}
+       panel(true).apply{
+        label(statusName,13,true).apply{setTextColor(statusColor);background=surface(statusBg,9);setPadding(dp(10),dp(7),dp(10),dp(7));layoutParams.width=-2}
+        label(j.getString("slot").replace("T","  "),12,false,true).apply{gravity=Gravity.END;setPadding(dp(5),0,0,0)}
+       }
+       label(j.getString("items"),19,true)
        if(partner&&status in listOf("ACCEPTED","STARTED","DONE")){
         val name=j.optString("customerName","").takeIf{it.isNotBlank()&&it!="null"}
         if(partner){
          panel(box=true).apply{
-          setBackgroundColor(Color.rgb(233,245,240))
+          background=surface(mint,14)
           label("Customer details",15,true)
           label("Booked by: "+(name?:"Not recorded (older booking)"),18,true)
           val phone=j.optString("customerMobile","").takeIf{it.isNotBlank()&&it!="null"}
@@ -534,9 +571,9 @@ class Main:Activity(){
          }
         }
        }else if(partner)label("Customer name and address available after acceptance",13)
-       label("₹"+j.getInt("total")+"  ·  "+paymentLabel(j),16,true)
-       label("Reference: "+j.getString("id").take(8),13)
-       label(when(status){"OPEN"->"Waiting for a partner to accept";"ACCEPTED"->"Partner assigned · visit scheduled";"STARTED"->"Work started";"DONE"->"Service complete";"CANCELLED"->"Booking cancelled";else->status},14)
+       panel(true).apply{label("₹"+j.getInt("total"),20,true,true);label(paymentLabel(j),13).layoutParams.width=-2}
+       label("Reference: "+j.getString("id").take(8),12)
+       if(partner||status in listOf("OPEN","ACCEPTED","STARTED"))label(when(status){"OPEN"->"Waiting for a partner to accept";"ACCEPTED"->"Partner assigned · visit scheduled";"STARTED"->"Work started";"DONE"->"Service complete";"CANCELLED"->"Booking cancelled";else->status},14)
        if(partner&&j.optBoolean("noCall"))label("Preference: avoid calling before arrival",13)
        val next=if(partner)mapOf("OPEN" to "ACCEPTED","ACCEPTED" to "STARTED","STARTED" to "DONE")[status] else if(status in listOf("OPEN","ACCEPTED"))"CANCELLED" else null
        if(!partner&&status in listOf("OPEN","ACCEPTED"))btn("Reschedule"){
@@ -596,9 +633,11 @@ class Main:Activity(){
       panel(box=true).apply{
        label("Payment summary",18,true)
        grouped.forEach{(family,items)->label((if(family==3)"Electrician" else spec(family)?.name?:"Services")+"    ₹"+items.sumOf{(cart[it.getInt("id")]?:0)*it.getInt("price")})}
-       label("Services   ₹"+total+"    ·    Demo booking fee   ₹"+DEMO_FEE)
-       if(discount>0)label("RURAL10    −₹"+discount)
-       label("Total   ₹"+due,18,true)
+       panel(true).apply{label("Services",14,false,true);label("₹"+total,15,true).layoutParams.width=-2}
+       panel(true).apply{label("Demo booking fee",14,false,true);label("₹"+DEMO_FEE,15,true).layoutParams.width=-2}
+       if(discount>0)panel(true).apply{label("RURAL10 discount",14,false,true);label("−₹"+discount,15,true).apply{layoutParams.width=-2;setTextColor(green)}}
+       addView(View(this@Main).apply{setBackgroundColor(line)},LinearLayout.LayoutParams(-1,dp(1)))
+       panel(true).apply{label("Total",19,true,true);label("₹"+due,24,true).layoutParams.width=-2}
        with(explore){txt(if(coupon=="")"Apply RURAL10  ·  10% off up to ₹200" else "Remove coupon",14,teal,true).apply{
         pad(0,12);tap{coupon=if(coupon=="")"RURAL10" else "";render()}
        }}
@@ -623,8 +662,14 @@ class Main:Activity(){
       panel(true).apply{btn("Back"){checkoutBack()};label(headers[checkoutStep],22,true,true)}
       val shownStep=checkoutStep+1
       label("Step $shownStep of 4",14,true)
-      val progress=ProgressBar(this@Main,null,android.R.attr.progressBarStyleHorizontal).apply{max=4;progress=shownStep}
-      addView(progress,LinearLayout.LayoutParams(-1,dp(12)))
+      panel(true).apply{
+       listOf("Address","Schedule","Payment","Review").forEachIndexed{i,title->
+        val step=LinearLayout(this@Main).apply{orientation=1;gravity=Gravity.CENTER}
+        addView(step,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(2),0,dp(2),0)})
+        step.addView(View(this@Main).apply{background=surface(if(i<=checkoutStep)green else line,3)},LinearLayout.LayoutParams(-1,dp(5)))
+        step.label(title,11,i==checkoutStep).apply{gravity=Gravity.CENTER;setTextColor(if(i<=checkoutStep)green else secondary)}
+       }
+      }
       when(checkoutStep){
        0->{
         label("Where should the professional visit?",18,true)
@@ -722,9 +767,14 @@ class Main:Activity(){
         label("Simulation only. No money is collected and no card information is needed.",14)
         val pay=RadioGroup(this@Main).apply{orientation=RadioGroup.VERTICAL}
         paymentMethods.forEachIndexed{i,name->
-         pay.addView(RadioButton(this@Main).apply{id=1000+i;text=name;minHeight=dp(48)})
+         pay.addView(RadioButton(this@Main).apply{
+          id=1000+i;text=name;textSize=15f;minHeight=dp(50);setTextColor(ink);setPadding(dp(10),0,dp(10),0)
+          buttonTintList=android.content.res.ColorStateList.valueOf(green)
+          background=surface(Color.WHITE,12,line)
+         },RadioGroup.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
         }
-        pay.check(1000+payIndex);pay.setOnCheckedChangeListener{_,id->if(id-1000 in paymentMethods.indices)payIndex=id-1000};addView(pay)
+        fun refreshPayment(){for(i in 0 until pay.childCount){val row=pay.getChildAt(i);val selected=row.id==1000+payIndex;row.background=surface(if(selected)mint else Color.WHITE,12,if(selected)green else line)}}
+        pay.check(1000+payIndex);refreshPayment();pay.setOnCheckedChangeListener{_,id->if(id-1000 in paymentMethods.indices){payIndex=id-1000;refreshPayment()}};addView(pay)
         root.panel(box=true).apply{with(explore){action(if(editFromReview)"Save payment" else "Review booking"){payIndex=(pay.checkedRadioButtonId-1000).coerceIn(paymentMethods.indices);checkoutNext()}}}
        }
        3->{
