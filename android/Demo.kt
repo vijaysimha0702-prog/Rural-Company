@@ -3,6 +3,19 @@ import org.json.*
 import java.time.*
 import java.util.UUID
 
+data class ServiceAddress(val house:String="",val town:String="",val landmark:String="",val postal:String=""){
+ fun formatted()=listOf(house.trim(),landmark.trim(),town.trim(),postal.trim()).filter{it.isNotBlank()}.joinToString(", ")
+ fun validated():String{
+  require(house.trim().length in 3..100){"Enter the house/flat number and street or locality."}
+  require(town.trim().length in 2..80){"Enter the village, town or city."}
+  require(landmark.trim().length<=70){"Landmark must be 70 characters or fewer."}
+  require(postal.trim().matches(Regex("[1-9][0-9]{5}"))){"Enter a valid 6-digit PIN code."}
+  val result=formatted()
+  require(result.length<=200){"The complete address must be 200 characters or fewer."}
+  return result
+ }
+}
+
 // Single-device test account. The customer app owns this state.
 object Demo {
  fun initial():JSONObject {

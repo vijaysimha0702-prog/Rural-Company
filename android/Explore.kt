@@ -124,10 +124,10 @@ class Explore(val a:Main){
     box(false,0,1f){
      txt("RURAL COMPANY",11,gold,true).letterSpacing=0.15f
      gap(3)
-     val area=prefs.getString("area","").orEmpty().ifEmpty{"Set your location"}
+     val area=a.savedAddressLabel().ifBlank{"Add service address"}
      txt(area+"  ▾",18,white,true).apply{maxLines=1;ellipsize=TextUtils.TruncateAt.END}
     }
-    tap{location()}
+    contentDescription=if(a.savedAddressLabel().isBlank())"Add service address" else "Manage service address";tap{a.manageAddresses()}
    }
    gap(8);iconButton("heart","Saved services"){term="";go("Saved")};gap(8)
    iconButton("person","Account"){go("Account")}

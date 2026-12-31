@@ -1,6 +1,13 @@
 import rc.Demo
 import org.json.*
 fun main(){
+ val serviceAddress=rc.ServiceAddress("12 Sample Street","SampleTown","Near sample park","515001")
+ check(serviceAddress.validated()=="12 Sample Street, Near sample park, SampleTown, 515001")
+ check(runCatching{serviceAddress.copy(house="").validated()}.isFailure)
+ check(runCatching{serviceAddress.copy(postal="123").validated()}.isFailure)
+ check(runCatching{serviceAddress.copy(town="").validated()}.isFailure)
+ println("PASS complete service address validation")
+
  val authProfile=rc.AuthProfile.validate(" Test User ","9876543210"," Test town ")
  check(authProfile.mobile=="+919876543210")
  check(rc.AuthProfile.validate("Test User","+91 98765-43210","Test town")==authProfile)

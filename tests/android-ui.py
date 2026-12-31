@@ -37,6 +37,11 @@ def click(text, scroll=False):
 def screenshot(name):
  with open('screens/'+name+'.png','wb') as f:f.write(adb('exec-out','screencap','-p'))
 find('Categories')
+find('Add service address')
+click('Add service address')
+find('Manage addresses')
+find('House and street')
+click('Cancel')
 screenshot('home')
 click('Appliances')
 click('AC service & repair')
@@ -94,11 +99,26 @@ def exact_button(name):
  raise AssertionError(name)
 exact_button('Verify')
 find("Service address")
-click('House, village')
-adb('shell','input','text','SampleTown')
-if b'mInputShown=true' in adb('shell','dumpsys','input_method'):
- adb('shell','input','keyevent','4')
-find("Step 1 of 4")
+def fill_address_field(label,value):
+ for _ in range(7):
+  adb("shell","uiautomator","dump","/sdcard/address-fields.xml")
+  nodes=ET.fromstring(adb("exec-out","cat","/sdcard/address-fields.xml")).iter("node")
+  matched=next((n for n in nodes if n.get("class")=="android.widget.EditText" and label in (n.get("content-desc"),n.get("text"),n.get("hint"))),None)
+  if matched is not None:
+   x,y,u,v=map(int,re.findall(r'\d+',matched.get("bounds")))
+   if u>x and v>y:
+    adb("shell","input","tap",str((x+u)//2),str((y+v)//2))
+    adb("shell","input","text",value)
+    time.sleep(0.4)
+    if re.search(rb"(?:mInputShown|mIsInputViewShown)=true\b",adb("shell","dumpsys","input_method")):
+     adb("shell","input","keyevent","4")
+    return
+  adb("shell","input","swipe","540","1350","540","650","450")
+ screenshot("failure-address")
+ raise AssertionError("Address input not found: "+label)
+fill_address_field("House and street","12%sSample%sStreet")
+fill_address_field("Town or city","SampleTown")
+fill_address_field("6-digit PIN code","515001")
 find("Demo customer",scroll=True)
 click("Continue to schedule",scroll=True)
 find("Step 2 of 4")
@@ -252,10 +272,9 @@ find("My account")
 print("PASS login and registration screens")
 # Account settings must update the real local checkout preferences.
 click("Manage addresses",scroll=True)
-tap_edit("House, street, town, PIN")
-require_keyboard()
-adb("shell","input","text","SampleAddress")
-hide_keyboard()
+fill_address_field("House and street","SampleAddress")
+fill_address_field("Town or city","SampleTown")
+fill_address_field("6-digit PIN code","515001")
 exact_button("Save address")
 find("SampleAddress",scroll=True)
 click("Manage payment methods",scroll=True)
