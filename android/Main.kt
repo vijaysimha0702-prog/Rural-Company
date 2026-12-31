@@ -72,6 +72,7 @@ class Main:Activity(){
    rememberAddress=address.isNotBlank()
    if(rememberAddress)bookingPin=Demo.pin(JSONObject().put("latitude",checkoutPrefs.getString("savedLat",null)?.toDoubleOrNull()).put("longitude",checkoutPrefs.getString("savedLng",null)?.toDoubleOrNull()))
   }
+  payIndex=preferredPaymentIndex()
   checkoutStep=0;editFromReview=false;bookingError="";tab="Checkout";render()
  }
  private fun checkoutNext(){
@@ -144,7 +145,7 @@ class Main:Activity(){
  }
  @Deprecated("Legacy Android")
  override fun onBackPressed(){navigateBack()}
- override fun onResume(){super.onResume();updater.onResume();handler.postDelayed(follow,15000);if(!busy&&tab in listOf("Home","Jobs"))request()}
+ override fun onResume(){super.onResume();updater.onResume();accountAuth.restore();handler.postDelayed(follow,15000);if(!busy&&tab in listOf("Home","Jobs"))request()}
  fun remote(path:String,q:JSONObject):JSONObject{
   if(url.isBlank()){
    val res=contentResolver.call(Uri.parse("content://${packageName.substringBeforeLast('.')}.app.demo"),path,q.toString(),null)
@@ -284,6 +285,53 @@ class Main:Activity(){
    else editor.remove("savedLat").remove("savedLng")
   }else editor.remove("savedAddress").remove("savedLat").remove("savedLng")
   editor.apply()
+ }
+ fun savedAddressLabel()=checkoutPrefs.getString("savedAddress","").orEmpty()
+ private fun savedAddressPin()=Demo.pin(JSONObject().put("latitude",checkoutPrefs.getString("savedLat",null)?.toDoubleOrNull()).put("longitude",checkoutPrefs.getString("savedLng",null)?.toDoubleOrNull()))
+ private fun preferredPaymentIndex()=paymentKeys.indexOf(checkoutPrefs.getString("preferredPayment","CASH").orEmpty()).takeIf{it in 0 until paymentKeys.lastIndex}?:0
+ fun preferredPaymentLabel()=paymentMethods[preferredPaymentIndex()]
+ fun managePaymentMethods(){
+  var selected=preferredPaymentIndex()
+  AlertDialog.Builder(this).setTitle("Manage payment methods")
+   .setSingleChoiceItems(paymentMethods.dropLast(1).toTypedArray(),selected){_,which->selected=which}
+   .setPositiveButton("Save preference"){_,_->
+    checkoutPrefs.edit().putString("preferredPayment",paymentKeys[selected]).apply()
+    payIndex=selected;notice("Payment preference saved. No payment details stored.");render()
+   }.setNegativeButton("Cancel",null).show()
+ }
+ fun manageAddresses(){
+  val saved=savedAddressLabel();val pin=savedAddressPin()
+  val wrap=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(12),dp(20),dp(12))}
+  wrap.label("Save one service address on this phone. Use sample data for test bookings.",14)
+  val addr=wrap.field("House, street, town, PIN",saved).apply{inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE;isSingleLine=false;minLines=2;maxLines=4}
+  wrap.label("Map coordinates (optional)",14,true)
+  val coordinateType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+  val lat=wrap.field("Latitude",pin?.first?.toString().orEmpty()).apply{inputType=coordinateType}
+  val lng=wrap.field("Longitude",pin?.second?.toString().orEmpty()).apply{inputType=coordinateType}
+  fun enteredPin()=Demo.pin(JSONObject().put("latitude",lat.text.toString().trim()).put("longitude",lng.text.toString().trim()))
+  fun validPin()=(lat.text.isNullOrBlank()&&lng.text.isNullOrBlank())||enteredPin()!=null
+  wrap.btn("Preview in Google Maps"){
+   if(!validPin())notice("Enter valid coordinates or leave both blank")
+   else openMap(addr.text.toString().trim(),enteredPin(),false)
+  }
+  val scroll=ScrollView(this).apply{addView(wrap)}
+  val dialog=AlertDialog.Builder(this).setTitle("Manage addresses").setView(scroll).setNegativeButton("Cancel",null).setPositiveButton("Save address",null).apply{
+   if(saved.isNotBlank())setNeutralButton("Remove saved address",null)
+  }.create()
+  dialog.setOnShowListener{
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+    val value=addr.text.toString().trim()
+    if(value.length !in 5..200)notice("Enter an address of 5–200 characters")
+    else if(!validPin())notice("Enter valid coordinates or leave both blank")
+    else{address=value;bookingPin=enteredPin();rememberAddress=true;saveServiceAddress();dialog.dismiss();notice("Address saved on this phone");render()}
+   }
+   if(saved.isNotBlank())dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
+    AlertDialog.Builder(this).setTitle("Remove saved address?").setMessage("This does not change existing bookings.").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->
+     address="";bookingPin=null;rememberAddress=false;saveServiceAddress();dialog.dismiss();render()
+    }.show()
+   }
+  }
+  dialog.show()
  }
  fun verifyDemo(){
   val mobile=EditText(this).apply{inputType=android.text.InputType.TYPE_CLASS_PHONE;setText("9000000000")}

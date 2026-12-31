@@ -76,7 +76,7 @@ class Explore(val a:Main){
   place(v,w,h);return v
  }
  fun View.tap(f:()->Unit){isFocusable=true;setOnClickListener{if(!a.busy)f()}}
- fun go(target:String){if(target=="Cart"&&a.tab!="Cart")cartPrevious=a.tab;a.tab=target;a.render()}
+ fun go(target:String){if(target=="Cart"&&a.tab!="Cart")cartPrevious=a.tab;a.tab=target;a.render();if(target=="Account")a.accountAuth.restore()}
  fun open(id:Int){
   if(spec(id)?.parent==3){
    if(a.tab!="Electrical")electricalPrevious=a.tab
@@ -107,7 +107,7 @@ class Explore(val a:Main){
   wrap.txt("India  ·  Demo service area",15,teal,true);wrap.place(input)
   wrap.txt("Use current location",15,teal,true).apply{pad(0,14);tap{a.locate(input)}}
   AlertDialog.Builder(a).setTitle("Service area").setMessage("Use a sample location for this demo.").setView(wrap)
-   .setPositiveButton("Save"){_,_->val area=input.text.toString().trim().take(60);prefs.edit().putString("area",area).apply();a.address=area;a.render()}
+   .setPositiveButton("Save"){_,_->val area=input.text.toString().trim().take(60);prefs.edit().putString("area",area).apply();a.render()}
    .setNegativeButton("Cancel",null).show()
  }
  fun LinearLayout.titleRow(title:String,link:String="",action:()->Unit={}){
@@ -530,40 +530,101 @@ class Explore(val a:Main){
   dialog.setContentView(root);dialog.setOnDismissListener{a.render()};dialog.show()
   dialog.window?.apply{setBackgroundDrawableResource(android.R.color.transparent);setLayout(-1,(a.resources.displayMetrics.heightPixels*0.83).toInt());setGravity(Gravity.BOTTOM)}
  }
+ private fun helpCenter(){
+  AlertDialog.Builder(a).setTitle("Rural Company help centre")
+   .setItems(arrayOf("Bookings and cancellations","Address and partner navigation","Payments and refunds","Login and verification","App updates")){_,which->
+    val details=listOf(
+     "Open My bookings to see the current status, reschedule or cancel an eligible booking. Visits are simulated in this version.",
+     "Save a service address or enter it at checkout. A map pin can be added at checkout or in Manage addresses. The partner receives the address after accepting a booking.",
+     "All online payment choices are simulations. No money is charged and no card or UPI credentials are stored.",
+     "Sign in with your email and password. Use Manage profile to send or check an email verification link. Mobile SMS verification is not enabled on the free plan.",
+     "Use Check for updates to download a signed update when it is available."
+    )
+    AlertDialog.Builder(a).setTitle("Help & support").setMessage(details[which]).setPositiveButton("Done",null).show()
+   }.setNegativeButton("Close",null).show()
+ }
+ private fun myRatings(){
+  val jobs=a.data.getJSONArray("jobs")
+  val rated=(0 until jobs.length()).map{jobs.getJSONObject(it)}.filter{it.optInt("rating") in 1..5}
+  val message=if(rated.isEmpty())"No ratings yet. You can rate completed demo bookings from My bookings."
+   else rated.joinToString("\n\n"){it.optString("items")+"  ·  "+it.optInt("rating")+"/5"}
+  AlertDialog.Builder(a).setTitle("My ratings").setMessage(message).setPositiveButton("Close",null).show()
+ }
+ private fun LinearLayout.accountRow(icon:String,title:String,detail:String="",action:()->Unit){
+  box(true){
+   pad(10,13);pic("ic_"+icon,22,22,0,teal);gap(13)
+   box(false,0,1f){
+    txt(title,16,navy,true)
+    if(detail.isNotBlank()){gap(4);txt(detail,12,muted).apply{maxLines=2;ellipsize=TextUtils.TruncateAt.END}}
+   }
+   gap(8);pic("ic_arrow",18,18,0,muted)
+   tap(action);contentDescription=title
+  }
+  place(View(a).apply{setBackgroundColor(Color.rgb(234,239,238))},-1,1)
+ }
+ private fun LinearLayout.accountQuick(icon:String,title:String,detail:String,task:()->Unit){
+  box(false,0,1f){
+   background=shape(soft,18);pad(13,14)
+   pic("ic_"+icon,28,28,0,teal);gap(10)
+   txt(title,16,navy,true);gap(4);txt(detail,12,muted)
+   tap(task);contentDescription=title
+  }
+ }
  fun account(page:LinearLayout)=with(page){
-  pad(16,12);top("My account")
+  pad(16,14);top("My account")
   val saved=a.accountAuth.summary()
-  if(saved==null){
-   if(a.accountAuth.restoringAccount())txt("Loading your account…",15,muted)
-   else action("Sign in / Register / Profile"){a.accountAuth.open()}
-  }else{
-   box{
-    background=shape(soft,16);pad(16,12)
-    txt(saved.name.ifBlank{"Signed in"},23,navy,true);gap(6)
-    txt(saved.email,15,navy);gap(4)
-    txt(if(saved.emailVerified)"Email verified" else "Email not verified",13,if(saved.emailVerified)teal else muted,true)
-    if(saved.mobile.isNotBlank()){gap(6);txt(saved.mobile,15,navy);txt("Mobile not verified",12,muted)}
-    if(saved.town.isNotBlank()){gap(6);txt(saved.town,15,navy)}
-    gap(12);action("Manage profile"){a.accountAuth.open()}
-    if(a.accountAuth.restoringAccount())txt("Refreshing account details…",13,muted)
+  box{
+   background=shape(Color.rgb(16,67,54),20);pad(17,17)
+   box(true){
+    val initial=saved?.name?.trim()?.firstOrNull()?.uppercaseChar()?.toString()?:"RC"
+    txt(initial,22,Color.rgb(16,67,54),true).apply{layoutParams=LinearLayout.LayoutParams(dp(50),dp(50));gravity=Gravity.CENTER;background=shape(Color.rgb(240,234,214),25)}
+    gap(12)
+    box(false,0,1f){
+     txt(saved?.name?.ifBlank{"Signed in"}?:if(a.accountAuth.restoringAccount())"Loading account…" else "Welcome",24,white,true)
+     if(saved!=null){
+      if(saved.mobile.isNotBlank()){gap(6);txt(saved.mobile,15,white)}
+      gap(4);txt(saved.email,14,white)
+     }else{gap(6);txt("Sign in to manage your profile",13,Color.rgb(209,235,220))}
+    }
+   }
+   if(saved!=null){
+    gap(12)
+    txt(if(saved.emailVerified)"Email verified" else "Email not verified",12,Color.rgb(224,236,206),true)
+    if(saved.mobile.isNotBlank()){gap(4);txt("Mobile not SMS-verified",12,Color.rgb(224,236,206))}
+    if(saved.town.isNotBlank()){gap(5);txt(saved.town,14,white)}
+    gap(12)
+    txt("Edit profile",14,Color.rgb(16,67,54),true).apply{background=shape(Color.rgb(240,234,214),12);pad(13,10);tap{a.accountAuth.open()}}
+   }else if(!a.accountAuth.restoringAccount()){
+    gap(12);txt("Sign in / Register / Profile",14,Color.rgb(16,67,54),true).apply{background=shape(Color.rgb(240,234,214),12);pad(13,12);tap{a.accountAuth.open()}}
    }
   }
   if(a.accountAuth.refreshError().isNotBlank()){
    gap(8);txt(a.accountAuth.refreshError(),14,muted)
    action("Retry account refresh"){a.accountAuth.restore(force=true)}
   }
-  gap(12)
-  txt(if(a.url.isEmpty())"On-device demo" else "Test server",22,teal,true);gap(6)
-  txt("Use sample details only. No real payments or home visits.",15,muted);gap(20)
-  for((label,route) in listOf("Service area" to "Area","My bookings" to "Jobs","Saved services" to "Saved","Connection settings" to "Connect")){
-   box(true){
-    pad(0,16);txt(label,16,navy,true,1f);pic("ic_arrow",19,19,0,teal)
-    tap{term="";if(route=="Area")location() else go(route)}
-   }
+  gap(16)
+  box(true){
+   accountQuick("calendar","My bookings","Track and manage"){go("Jobs");a.request()}
+   gap(10)
+   accountQuick("help","Help & support","Get answers"){helpCenter()}
   }
-  if(a.verified)action("End test session"){a.verified=false;a.coupon="";a.cart.clear();a.address="";go("Home")}
-  gap(18);action("Check for updates"){a.updater.check()}
-  gap(12);txt("Rural Company · "+a.updater.versionName(),13,muted)
+  gap(18);txt("Your household",18,navy,true);gap(5)
+  accountRow("pin","Manage addresses",a.savedAddressLabel().ifBlank{"Add a service address"}){a.manageAddresses()}
+  accountRow("payment","Manage payment methods",a.preferredPaymentLabel()){a.managePaymentMethods()}
+  accountRow("heart","Saved services","Browse your favourites"){go("Saved")}
+  accountRow("star","My ratings","Reviews from completed bookings"){myRatings()}
+  gap(18);txt("Account settings",18,navy,true);gap(5)
+  accountRow("pin","Service area",prefs.getString("area","").orEmpty().ifBlank{"Choose a town"}){location()}
+  accountRow("person","Manage profile","Account and email verification"){a.accountAuth.open()}
+  accountRow("grid","Plans, wallet & gift cards","Not available in this demo"){
+   AlertDialog.Builder(a).setTitle("Plans, wallet & gift cards").setMessage("Live subscriptions, wallet balances, rewards and gift cards are not available. No credits or money are stored in Rural Company.").setPositiveButton("Close",null).show()
+  }
+  accountRow("settings","Connection settings",if(a.url.isEmpty())"On-device demo" else "Test server"){go("Connect")}
+  gap(16)
+  txt("App settings",18,navy,true);gap(5)
+  accountRow("settings","Check for updates","Rural Company · "+a.updater.versionName()){a.updater.check()}
+  if(a.verified)accountRow("person","End test session","Clear the demo cart"){a.verified=false;a.coupon="";a.cart.clear();a.address="";go("Home")}
+  gap(10);txt("Demo bookings and payments only. Use sample details.",13,muted);gap(10)
  }
  fun bottom(root:LinearLayout,total:Int)=with(root){
   val count=a.cart.values.sum()
