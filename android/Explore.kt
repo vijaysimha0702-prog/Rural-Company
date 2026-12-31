@@ -541,7 +541,8 @@ class Explore(val a:Main){
    }
   }
   if(a.verified)action("End test session"){a.verified=false;a.coupon="";a.cart.clear();a.address="";go("Home")}
-  gap(24);txt("Rural Company   ·   1.5.0 test",13,muted)
+  gap(18);action("Check for updates"){a.updater.check()}
+  gap(12);txt("Rural Company · "+a.updater.versionName(),13,muted)
  }
  fun bottom(root:LinearLayout,total:Int)=with(root){
   val count=a.cart.values.sum()

@@ -150,3 +150,12 @@ find('Electrician')
 find('₹89')
 screenshot('electrician-cart')
 print('PASS electrician repair menu, grouped service, variant picker, quantity and grouped cart')
+
+# Update menu must be reachable from the customer account.
+click("Account")
+find("Check for updates",scroll=True)
+if ".test." in package_prefix:
+ click("Check for updates",scroll=True)
+ find("This preview does not use the permanent update channel")
+ exact_button("OK")
+print("PASS update menu and preview migration guard")

@@ -1,6 +1,13 @@
 import rc.Demo
 import org.json.*
 fun main(){
+ val release=JSONObject().put("packageName","com.ruralcompany.mobile.app").put("versionCode",1018).put("versionName","1.6.0").put("downloadUrl","https://github.com/vijaysimha0702-prog/Rural-Company/releases/download/stable-1018/RuralCompany.apk").put("sha256","a".repeat(64)).put("bytes",12345)
+ check(rc.ReleaseInfo.parse(release.toString(),"com.ruralcompany.mobile.app","app").versionCode==1018L)
+ check(runCatching{rc.ReleaseInfo.parse(release.toString(),"com.ruralcompany.mobile.partner","partner")}.isFailure)
+ check(runCatching{rc.ReleaseInfo.parse(JSONObject(release.toString()).put("downloadUrl","https://example.com/RuralCompany.apk").toString(),"com.ruralcompany.mobile.app","app")}.isFailure)
+ check(runCatching{rc.ReleaseInfo.parse(JSONObject(release.toString()).put("sha256","bad").toString(),"com.ruralcompany.mobile.app","app")}.isFailure)
+ println("PASS release metadata validation")
+
  check(rc.categories.flatMap{it.services}.sorted()==rc.catalog.map{it.id}.sorted())
  check(rc.matchesService(4,"Plumber visit","tap"))
  check(rc.matchesService(5,"Water pump inspection","borewell"))

@@ -16,6 +16,7 @@ import java.util.UUID
 class Main:Activity(){
  val partner by lazy{packageName.endsWith("partner")}
  val explore by lazy{Explore(this)}
+ val updater by lazy{Updater(this)}
  val green=Color.rgb(0,106,93)
  val ink=Color.rgb(6,41,59)
  val cream=Color.rgb(244,247,248)
@@ -133,7 +134,7 @@ class Main:Activity(){
  }
  @Deprecated("Legacy Android")
  override fun onBackPressed(){navigateBack()}
- override fun onResume(){super.onResume();handler.postDelayed(follow,15000);if(!busy&&tab in listOf("Home","Jobs"))request()}
+ override fun onResume(){super.onResume();updater.onResume();handler.postDelayed(follow,15000);if(!busy&&tab in listOf("Home","Jobs"))request()}
  fun remote(path:String,q:JSONObject):JSONObject{
   if(url.isBlank()){
    val res=contentResolver.call(Uri.parse("content://${packageName.substringBeforeLast('.')}.app.demo"),path,q.toString(),null)
@@ -510,6 +511,7 @@ class Main:Activity(){
   }
   if(partner)root.panel(true).apply{
    btn("My jobs",true){tab="Jobs";render();request()}
+   btn("Check for updates",true){updater.check()}
   }else if(tab=="AcOptions")explore.acOptionFooter(root)
   else if(tab !in listOf("Checkout","Confirmation")){
    if(tab=="Cart"&&total>0)with(explore){root.box{pad(14,8);action(if(verified)"Continue to checkout · Address and slot" else "Continue with mobile"){beginCheckout()}}}

@@ -5,6 +5,7 @@ permissions:
 env:
   RC_PACKAGE_PREFIX: com.ruralcompany.test.r${{ github.run_id }}a${{ github.run_attempt }}
   RC_BUILD_LABEL: Test-${{ github.run_number }}-${{ github.run_attempt }}
+  RC_VERSION_NAME: 1.6.${{ github.run_number }}
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -42,13 +43,37 @@ jobs:
           if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/d8" ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           fi
-      - run: bash android/build.sh
+      - run: python3 tests/catalog.py
+      - name: Select signing and release channel
+        env:
+          RC_SIGNING_KEY_B64: ${{ secrets.RC_SIGNING_KEY_B64 }}
+          RC_SIGNING_PASSWORD: ${{ secrets.RC_SIGNING_PASSWORD }}
+          RC_SIGNER_SHA256: ${{ vars.RC_SIGNER_SHA256 }}
+          RC_FIREBASE_DATABASE_URL: ${{ vars.RC_FIREBASE_DATABASE_URL }}
+          FIREBASE_RELEASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_RELEASE_SERVICE_ACCOUNT }}
+        run: |
+          echo "RC_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_ENV"
+          if [[ "$GITHUB_REF" == refs/heads/main && -n "$RC_SIGNING_KEY_B64" && -n "$RC_SIGNING_PASSWORD" && -n "$RC_SIGNER_SHA256" && -n "$RC_FIREBASE_DATABASE_URL" && -n "$FIREBASE_RELEASE_SERVICE_ACCOUNT" ]]; then
+            echo "RC_PACKAGE_PREFIX=com.ruralcompany.mobile" >> "$GITHUB_ENV"
+          else
+            echo "Permanent signing / Firebase not configured; building isolated preview"
+            echo "RC_VERSION_NAME=$RC_VERSION_NAME-preview" >> "$GITHUB_ENV"
+          fi
+      - name: Build and verify signed APKs
+        env:
+          RC_SIGNING_KEY_B64: ${{ secrets.RC_SIGNING_KEY_B64 }}
+          RC_SIGNING_PASSWORD: ${{ secrets.RC_SIGNING_PASSWORD }}
+          RC_SIGNER_SHA256: ${{ vars.RC_SIGNER_SHA256 }}
+          RC_FIREBASE_DATABASE_URL: ${{ vars.RC_FIREBASE_DATABASE_URL }}
+        run: bash android/build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: RuralCompany-test
           path: |
             out/Rural*.apk
             out/package-prefix.txt
+            out/version-code.txt
+            out/version-name.txt
             target/*.jar
             server.log
   preview-install:
@@ -60,6 +85,7 @@ jobs:
         api: [30, 35]
     env:
       ANDROID_TEST_API: ${{ matrix.api }}
+      RC_FIREBASE_DATABASE_URL: ${{ vars.RC_FIREBASE_DATABASE_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -92,6 +118,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="test-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          prefix=$(cat out/package-prefix.txt)
+          code=$(cat out/version-code.txt)
+          version=$(cat out/version-name.txt)
           sha256sum out/RuralCompany.apk out/RuralPartner.apk > SHA256SUMS.txt
-          gh release create "$tag" --target "$GITHUB_SHA" --title "Rural Company test build ${GITHUB_RUN_NUMBER}" --prerelease --notes "Demo-only APKs tested on Android API 30 and 35. Install both from this release. This build uses its own package IDs and does not overwrite older preview data. Not a production release." out/RuralCompany.apk out/RuralPartner.apk SHA256SUMS.txt
+          if [[ "$prefix" == com.ruralcompany.mobile ]]; then
+            tag="stable-$code"
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Rural Company $version" --notes "Permanent signed demo release, Android API 30 and 35 tested. In-app updates use Firebase release records. No live service dispatch or payment." out/RuralCompany.apk out/RuralPartner.apk SHA256SUMS.txt
+            echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+          else
+            tag="test-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Rural Company test build ${GITHUB_RUN_NUMBER}" --prerelease --notes "Demo-only APKs tested on Android API 30 and 35. This preview installs separately. Permanent update channel requires Firebase and signing configuration." out/RuralCompany.apk out/RuralPartner.apk SHA256SUMS.txt
+          fi
+      - name: Record stable release in Firebase
+        if: env.RELEASE_TAG != ''
+        env:
+          RC_FIREBASE_DATABASE_URL: ${{ vars.RC_FIREBASE_DATABASE_URL }}
+          FIREBASE_RELEASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_RELEASE_SERVICE_ACCOUNT }}
+        run: |
+          python3 -m pip install --quiet google-auth requests
+          python3 tests/publish_release.py
+

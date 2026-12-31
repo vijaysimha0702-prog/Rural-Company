@@ -43,11 +43,21 @@ if [[ -n "${PREVIEW_REF:-}" ]]; then
  done
  sha256sum -c tests/preview.sha256
 fi
-adb install out/RuralCompany.apk | tee screens/customer-install.txt
+if [[ "$package_prefix" == com.ruralcompany.mobile ]]; then
+  python3 tests/previous_release.py
+  for name in RuralCompany RuralPartner; do
+    if [[ -f "out/previous-$name.apk" ]]; then
+      adb install "out/previous-$name.apk" | tee "screens/previous-$name.txt"
+      grep -qx Success "screens/previous-$name.txt"
+    fi
+  done
+fi
+adb install -r out/RuralCompany.apk | tee screens/customer-install.txt
 grep -qx Success screens/customer-install.txt
-adb install out/RuralPartner.apk | tee screens/partner-install.txt
+adb install -r out/RuralPartner.apk | tee screens/partner-install.txt
 grep -qx Success screens/partner-install.txt
 adb shell pm path "$package_prefix.app"
 adb shell pm path "$package_prefix.partner"
 adb shell am start -W -n "$package_prefix.app/rc.Main"
 python3 tests/android-ui.py
+
