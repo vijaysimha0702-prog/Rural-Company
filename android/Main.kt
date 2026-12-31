@@ -273,6 +273,7 @@ class Main:Activity(){
     "Detail"->explore.detail(page)
     "Ac"->explore.acPage(page)
     "AcOptions"->explore.acOptionPage(page)
+    "Electrical"->explore.electricalPage(page)
     "Account"->explore.account(page)
     else->explore.browse(page)
    }
@@ -332,7 +333,10 @@ class Main:Activity(){
     "Cart"->{
      label("Your cart",26,true)
      val cards=panel()
-      list.forEach{s->
+      val grouped=list.filter{(cart[it.getInt("id")]?:0)>0}.groupBy{spec(it.getInt("id"))?.parent?:it.getInt("id")}
+      grouped.forEach{(family,items)->
+       cards.label(if(family==3)"Electrician" else spec(family)?.name?: "Services",19,true)
+       items.forEach{s->
        val id=s.getInt("id");val n=cart[id]?:0
        if(n>0){
         cards.panel(true,true).apply{
@@ -350,12 +354,15 @@ class Main:Activity(){
         }
        }
       }
+           cards.btn("Add more services"){explore.open(family)}
+      }
      if(cards.childCount==0)cards.label("Add a service from Home.")
      if(total>0){
       val discount=if(coupon=="RURAL10")minOf(200,total/10) else 0
       val due=total-discount+DEMO_FEE
       panel(box=true).apply{
        label("Payment summary",18,true)
+       grouped.forEach{(family,items)->label((if(family==3)"Electrician" else spec(family)?.name?:"Services")+"    ₹"+items.sumOf{(cart[it.getInt("id")]?:0)*it.getInt("price")})}
        label("Services   ₹"+total+"    ·    Demo booking fee   ₹"+DEMO_FEE)
        if(discount>0)label("RURAL10    −₹"+discount)
        label("Total   ₹"+due,18,true)
@@ -367,7 +374,7 @@ class Main:Activity(){
       val pref=CheckBox(this@Main).apply{text="Avoid calling before arrival";isChecked=noCall;setOnCheckedChangeListener{_,checked->noCall=checked;saveCart()}}
       addView(pref)
       label("Next: address, appointment and confirm. No actual payment or SMS.",14)
-      with(explore){action(if(verified)"Continue to checkout" else "Continue with mobile"){beginCheckout()}}
+      label("Cancellation: cancel from Bookings before a partner accepts.",14)
      }else{
       with(explore){action("Browse services"){group=-1;term="";go("Services")}}
      }
@@ -504,7 +511,10 @@ class Main:Activity(){
   if(partner)root.panel(true).apply{
    btn("My jobs",true){tab="Jobs";render();request()}
   }else if(tab=="AcOptions")explore.acOptionFooter(root)
-  else if(tab !in listOf("Checkout","Confirmation"))explore.bottom(root,total)
+  else if(tab !in listOf("Checkout","Confirmation")){
+   if(tab=="Cart"&&total>0)with(explore){root.box{pad(14,8);action(if(verified)"Continue to checkout · Address and slot" else "Continue with mobile"){beginCheckout()}}}
+   explore.bottom(root,total)
+  }
   setContentView(root)
   // On API 35 the window decor/controller may not exist before setContentView.
   // Only touch the controller of the attached view, including on subsequent renders.

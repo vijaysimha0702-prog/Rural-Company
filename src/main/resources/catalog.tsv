@@ -133,3 +133,29 @@
 197	33	1	AC noise inspection	315	45	Diagnose unusual noise and provide quote.	Parts	Rural demo
 198	35	1	Window AC installation	899	60	Fit compatible window unit in prepared opening.	Frame and electrical work	Rural demo
 199	36	1	Window AC removal	499	45	Disconnect one accessible window unit.	Transport	Rural demo
+200	3	2	Regular plug replacement	89	20	Replace one standard two-pin plug.	Materials and additional work; quote before proceeding	Bengaluru screenshot reference
+201	3	2	Power plug replacement	109	20	Replace one heavy-duty plug.	Materials and additional work; quote before proceeding	Bengaluru screenshot reference
+202	3	2	Regular switch installation	79	20	Fit or replace one standard switch.	Materials and additional work; quote before proceeding	Bengaluru screenshot reference
+203	3	2	Power socket installation	149	25	Fit or replace one power socket.	Materials and additional work; quote before proceeding	Rural demo
+204	3	2	Small switchboard repair	149	30	Repair an accessible board with up to 2 modules.	Materials and additional work; quote before proceeding	Bengaluru screenshot reference
+205	3	2	Medium switchboard repair	199	40	Repair an accessible board with 3 to 5 modules.	Materials and additional work; quote before proceeding	Rural demo
+206	3	2	Large switchboard repair	249	50	Repair an accessible board with 6 or more modules.	Materials and additional work; quote before proceeding	Rural demo
+207	3	2	External switchbox installation	199	30	Mount one surface switchbox.	Materials and additional work; quote before proceeding	Bengaluru screenshot reference
+208	3	2	Fan regulator replacement	89	20	Replace one compatible regulator.	Materials and additional work; quote before proceeding	Bengaluru screenshot reference
+209	3	2	Decorative fan installation	129	30	Fit one decorative ceiling fan at an existing point.	Materials and additional work; quote before proceeding	Bengaluru screenshot reference
+210	3	2	Wall fan installation	99	25	Mount one wall fan at an accessible point.	Materials and additional work; quote before proceeding	Bengaluru screenshot reference
+211	3	2	Ceiling fan repair	149	30	Inspect one ceiling fan and diagnose the fault.	Materials and additional work; quote before proceeding	Bengaluru screenshot reference
+212	3	2	Tube light fitting	99	20	Fit one tube light at an existing point.	Materials and additional work; quote before proceeding	Bengaluru screenshot reference
+213	3	2	Bulb replacement	79	15	Replace one accessible bulb.	Materials and additional work; quote before proceeding	Rural demo
+214	3	2	Decorative wall lamp installation	149	30	Mount one lamp at an existing point.	Materials and additional work; quote before proceeding	Rural demo
+215	3	2	Panel light fitting	149	30	Fit one surface-mounted panel light.	Materials and additional work; quote before proceeding	Rural demo
+216	3	2	New wiring point estimate	199	30	Assess wiring route and prepare a quote.	Materials and additional work; quote before proceeding	Rural demo
+217	3	2	MCB replacement	199	30	Assess and replace one compatible breaker.	Materials and additional work; quote before proceeding	Rural demo
+218	3	2	Inverter inspection	299	45	Inspect one inverter installation.	Materials and additional work; quote before proceeding	Rural demo
+219	3	2	Doorbell replacement	149	25	Replace one standard doorbell at an existing point.	Materials and additional work; quote before proceeding	Rural demo
+220	3	2	Security camera installation estimate	249	30	Assess one camera installation point.	Materials and additional work; quote before proceeding	Rural demo
+221	3	2	TV wall mounting	299	45	Mount one TV using a compatible bracket.	Materials and additional work; quote before proceeding	Rural demo
+222	3	2	Speaker mounting	199	30	Mount one compatible speaker.	Materials and additional work; quote before proceeding	Rural demo
+223	3	2	EV charging point assessment	299	45	Assess electrical capacity and provide a quote.	Materials and additional work; quote before proceeding	Rural demo
+224	3	2	Socket replacement	99	20	Fit one regular socket.	Materials and additional work; quote before proceeding	Rural demo
+225	3	2	Switch and socket bundle	149	30	Replace one switch and one regular socket.	Materials and additional work; quote before proceeding	Rural demo

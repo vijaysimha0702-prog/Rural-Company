@@ -35,7 +35,7 @@ for role in app partner; do
  name="RuralCompany";label="Rural Company $build_label";provider="<provider android:name=\"rc.Store\" android:authorities=\"$package_prefix.app.demo\" android:exported=\"true\"/>"
  if [ "$role" = partner ];then name=RuralPartner;label="Rural Partner $build_label";provider="";fi
  cat >AndroidManifest.xml <<XML
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$package_prefix.$role" android:versionCode="9" android:versionName="1.4.0-test">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$package_prefix.$role" android:versionCode="10" android:versionName="1.5.0-test">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>

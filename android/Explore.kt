@@ -1,6 +1,7 @@
 package rc
 
 import android.app.AlertDialog
+import android.app.Dialog
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.view.*
@@ -19,6 +20,8 @@ class Explore(val a:Main){
  val prefs=a.getSharedPreferences("explore",0)
  var group=-1
  var current=1
+ var electricalSection=0
+ var electricalPrevious="Home"
  var previous="Home"
  var cartPrevious="Home"
  var term=""
@@ -75,7 +78,13 @@ class Explore(val a:Main){
  fun View.tap(f:()->Unit){isFocusable=true;setOnClickListener{if(!a.busy)f()}}
  fun go(target:String){if(target=="Cart"&&a.tab!="Cart")cartPrevious=a.tab;a.tab=target;a.render()}
  fun open(id:Int){
-  if(isAc(id)){
+  if(spec(id)?.parent==3){
+   if(a.tab!="Electrical")electricalPrevious=a.tab
+   electricalSection=electricalTasks.indexOfFirst{(_,tasks)->tasks.any{ id in it.second }}.coerceAtLeast(0)
+   if(id==3)electricalSection=0
+   go("Electrical")
+   if(id!=3)electricalTasks.flatMap{it.second}.firstOrNull{id in it.second}?.let{electricalSheet(it.first,it.second)}
+  }else if(isAc(id)){
    acPrevious=a.tab
    if(id==1)go("Ac")
    else openAc(spec(id)?.parent?:id,id)
@@ -84,6 +93,7 @@ class Explore(val a:Main){
  fun back(){
   when(a.tab){
    "Detail"->go(previous)
+   "Electrical"->go(electricalPrevious)
    "Ac"->go(acPrevious)
    "AcOptions"->go(acOptionsBack)
    "Cart"->go(cartPrevious.takeIf{it !in listOf("Cart","Checkout","Confirmation")}?: "Home")
@@ -185,7 +195,7 @@ class Explore(val a:Main){
        gravity=Gravity.CENTER;pad(3,7)
        pic("category"+k,-1,63).apply{scaleType=ImageView.ScaleType.FIT_CENTER}
        gap(6);txt(categories[k].title,13,navy,true).gravity=Gravity.CENTER
-       tap{group=k;term="";go("Services")}
+       tap{group=k;term="";if(k==2)repairMenu() else go("Services")}
       }
      }
     }
@@ -206,7 +216,7 @@ class Explore(val a:Main){
  }
  fun isSaved(id:Int)=prefs.getBoolean("save$id",false)
  fun LinearLayout.serviceRow(s:JSONObject){
-  val id=s.getInt("id");val name=if(id==1)"AC service & repair" else s.getString("name")
+  val id=s.getInt("id");val name=when(id){1->"AC service & repair";3->"Electrician";else->s.getString("name")}
   box(true){
    pad(0,12)
    pic(serviceImage(id),78,78,14);gap(12)
@@ -428,6 +438,98 @@ class Explore(val a:Main){
  fun LinearLayout.action(s:String,f:()->Unit){
   txt(s,16,white,true).apply{background=shape(teal,14);layoutParams.width=-1;gravity=Gravity.CENTER;pad(8,15);tap(f)}
  }
+ val electricalTasks=listOf(
+  "Switches & sockets" to listOf("Plug replacement" to listOf(200,201),"Switch and socket fitting" to listOf(202,224,203,225),"Switchboard repair" to listOf(204,205,206,114),"Surface switchbox" to listOf(207),"Fan regulator" to listOf(208)),
+  "Fans" to listOf("Fan installation" to listOf(112,209,210,117),"Fan repair" to listOf(211)),
+  "Lighting" to listOf("Light fitting" to listOf(212,213,214,215,113)),
+  "Wiring" to listOf("Wiring assessment" to listOf(118,216)),
+  "Safety & backup" to listOf("Breaker and inverter" to listOf(116,217,218)),
+  "Doorbells & security" to listOf("Doorbell service" to listOf(115,219),"Camera assessment" to listOf(220)),
+  "TV & audio" to listOf("Mounting service" to listOf(221,222)),
+  "EV charging" to listOf("Charging point assessment" to listOf(223)),
+  "Consultation" to listOf("Electrical fault assessment" to listOf(3))
+ )
+ fun repairMenu(){
+  val dialog=Dialog(a)
+  val body=LinearLayout(a).apply{orientation=1;pad(20,20);background=shape(white,24)}
+  with(body){
+   titleRow("Home repairs","Close"){dialog.dismiss()}
+   gap(12)
+   for((id,title) in listOf(3 to "Electrician",4 to "Plumber",8 to "Carpenter")){
+    box(true){pad(0,9);pic(serviceImage(id),56,56,12);gap(12);txt(title,18,navy,true,1f);txt("›",24,teal);tap{dialog.dismiss();open(id)}}
+   }
+   gap(12);titleRow("Home installations")
+   for((id,title) in listOf(112 to "Fan installation",207 to "Switchbox installation",221 to "TV mounting")){
+    txt(title,16,teal,true).apply{pad(0,14);tap{dialog.dismiss();open(id)}}
+   }
+   action("Browse all repairs"){dialog.dismiss();go("Services")}
+  }
+  dialog.setContentView(body);dialog.show()
+  dialog.window?.apply{setBackgroundDrawableResource(android.R.color.transparent);setLayout(-1,-2);setGravity(Gravity.BOTTOM)}
+ }
+ fun electricalPage(page:LinearLayout)=with(page){
+  pad(16,12);top("Electrician")
+  box{background=shape(navy,20);pad(16,18);txt("Electrical care for your home",23,white,true);gap(8);txt("Choose the job and exact option before booking.",14,gold);gap(6);txt("Demo rates · materials quoted separately",13,white)}
+  gap(18);titleRow("Find your job")
+  electricalTasks.chunked(3).forEachIndexed{r,items->
+   box(true){
+    items.forEachIndexed{c,entry->
+     val i=r*3+c
+     box(false,0,1f){pad(4,5)
+      txt(entry.first,14,if(i==electricalSection)white else navy,true).apply{background=shape(if(i==electricalSection)teal else soft,12);gravity=Gravity.CENTER;layoutParams.width=-1;minHeight=dp(62);pad(4,5);tap{electricalSection=i;a.render()}}
+     }
+    }
+   }
+  }
+  gap(18);titleRow(electricalTasks[electricalSection].first)
+  for((name,ids) in electricalTasks[electricalSection].second){
+   val available=ids.filter{service(it)!=null};if(available.isEmpty())continue
+   val count=available.sumOf{a.cart[it]?:0}
+   box{pad(12,14);background=shape(soft,16)
+    box(true){
+     box(false,0,1f){txt(name,18,navy,true).apply{tap{electricalSheet(name,available)}};gap(8);txt("From ₹"+available.minOf{price(it)}+" · "+available.size+" options",14,muted)}
+     txt(if(count>0)"$count selected" else "Choose",15,teal,true).apply{background=shape(white,10);pad(12,12);tap{electricalSheet(name,available)}}
+    }
+    gap(10);txt("See service details",14,teal,true).apply{tap{electricalSheet(name,available)}}
+   };gap(10)
+  }
+  gap(12);titleRow("Often booked together")
+  listOf(211,208,212).filter{service(it)!=null}.forEach{id->txt(spec(id)!!.name+" · ₹"+price(id),15,teal,true).apply{pad(0,10);tap{electricalSheet(spec(id)!!.name,listOf(id))}}}
+  gap(20)
+ }
+ fun electricalSheet(title:String,ids:List<Int>){
+  val dialog=Dialog(a)
+  val root=LinearLayout(a).apply{orientation=1;pad(16,12);background=shape(white,22)}
+  with(root){titleRow(title,"Close"){dialog.dismiss()};gap(10)}
+  val scroll=ScrollView(a);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+  val body=LinearLayout(a).apply{orientation=1};scroll.addView(body)
+  val footer=TextView(a).apply{textSize=16f;setTextColor(white);gravity=Gravity.CENTER;background=shape(teal,14);pad(12,14)}
+  fun refresh(){
+   body.removeAllViews()
+   with(body){
+    ids.filter{service(it)!=null}.forEach{id->
+     val info=spec(id)!!
+     box{background=shape(soft,14);pad(12,12)
+      txt(info.name,17,navy,true);gap(7);txt("₹"+price(id)+" · "+duration(id),15,teal,true);gap(6);txt(info.scope,14,muted)
+      gap(8);box(true){
+       val n=a.cart[id]?:0
+       if(n>0){iconText("−"){if(n==1)a.cart.remove(id) else a.cart[id]=n-1;refresh()};gap(12);txt("$n",17,navy,true);gap(12)}
+       txt(if(n==0)"Add "+info.name.lowercase() else "+",15,teal,true).apply{background=shape(white,10);pad(10,12);tap{if(n<9){a.cart[id]=n+1;refresh()}}}
+      }
+     };gap(10)
+    }
+    titleRow("What the visit covers");gap(8);txt("Selected labour and a basic check. Materials and additional work are not included.",14,muted)
+    gap(16);titleRow("How the visit works");gap(8)
+    txt("1. Assess the job on site\n2. Agree on additional charges, if needed\n3. Complete the selected work",15,navy)
+    gap(18);titleRow("Customer feedback");gap(8);txt("No verified Rural Company reviews yet.",14,muted);gap(20)
+   }
+   val n=ids.sumOf{a.cart[it]?:0};val sum=ids.sumOf{(a.cart[it]?:0)*price(it)}
+   footer.text="Done · $n selected · ₹$sum"
+  }
+  root.place(footer);footer.tap{dialog.dismiss()};refresh()
+  dialog.setContentView(root);dialog.setOnDismissListener{a.render()};dialog.show()
+  dialog.window?.apply{setBackgroundDrawableResource(android.R.color.transparent);setLayout(-1,(a.resources.displayMetrics.heightPixels*0.83).toInt());setGravity(Gravity.BOTTOM)}
+ }
  fun account(page:LinearLayout)=with(page){
   pad(16,12);top("My account")
   txt(if(a.url.isEmpty())"On-device demo" else "Test server",22,teal,true);gap(6)
@@ -439,7 +541,7 @@ class Explore(val a:Main){
    }
   }
   if(a.verified)action("End test session"){a.verified=false;a.coupon="";a.cart.clear();a.address="";go("Home")}
-  gap(24);txt("Rural Company   ·   1.4.0 test",13,muted)
+  gap(24);txt("Rural Company   ·   1.5.0 test",13,muted)
  }
  fun bottom(root:LinearLayout,total:Int)=with(root){
   val count=a.cart.values.sum()
@@ -450,7 +552,7 @@ class Explore(val a:Main){
    setBackgroundColor(white);elevation=dp(6).toFloat();pad(4,4)
    val tabs=listOf("Home","Services","Jobs","Cart","Account")
    tabs.forEachIndexed{i,t->
-    val active=a.tab==t||(t=="Services"&&a.tab in listOf("Search","Detail","Ac","AcOptions"))
+    val active=a.tab==t||(t=="Services"&&a.tab in listOf("Search","Detail","Ac","AcOptions","Electrical"))
     val color=if(active)teal else muted
     box(false,0,1f){
      gravity=Gravity.CENTER;pad(0,7)
