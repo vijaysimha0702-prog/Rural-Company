@@ -1,0 +1,8 @@
+# AC booking pilot (1.4 test)
+- Home AC shortcut and appliance catalog link reach a dedicated AC care screen rather than a generic details page. It groups cleaning, repair inspection, gas refill, installation and removal; each group has a dedicated chooser.
+- Cleaning uses a 1–9 unit package chooser, shows exact catalog price, duration, inclusions, exclusions and savings, then one explicit add/update action. Editing a package replaces that family's line without changing unrelated services. Repair and mounting choices use the same selector with service-specific labels.
+- Cart allows edit/remove instead of generic quantity multiplication for AC packages. The user can return from the cart to the service chooser.
+- Checkout shows address, selectable dates/slots, then review with payment selection/edit, instead of forcing a separate payment screen first. The availability check reflects loaded demo reservations; actual reservation is checked on confirmation. All fees, OTP, payments and service assignment remain demo-only.
+- Original brand, artwork and reference-based test pricing retained. No exact reproduction of a third-party interface. No real serviceability, payments, professional dispatch or production identity.
+- Smoke test updated to exercise AC landing, changing 2 → 3 → 2 cleaning units, persistent cart and coupon, three-step checkout, failure/retry, and partner lifecycle.
+- Release signing: existing unique package IDs per build remain until a secure durable signing key is configured (never commit a private key into the public repository). Existing test installs are not overwritten.

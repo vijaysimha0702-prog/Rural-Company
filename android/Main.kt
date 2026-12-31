@@ -64,7 +64,7 @@ class Main:Activity(){
  }
  private fun checkoutNext(){
   hideKeyboard()
-  checkoutStep=if(editFromReview)3 else minOf(3,checkoutStep+1)
+  checkoutStep=if(editFromReview||checkoutStep in 1..2)3 else 1
   editFromReview=false;render()
  }
  private fun checkoutEdit(step:Int){
@@ -73,6 +73,7 @@ class Main:Activity(){
  private fun checkoutBack(){
   hideKeyboard()
   if(editFromReview){editFromReview=false;checkoutStep=3}
+  else if(checkoutStep==3)checkoutStep=1
   else if(checkoutStep>0)checkoutStep--
   else tab="Cart"
   render()
@@ -270,6 +271,8 @@ class Main:Activity(){
    when(tab){
     "Home"->explore.home(page)
     "Detail"->explore.detail(page)
+    "Ac"->explore.acPage(page)
+    "AcOptions"->explore.acOptionPage(page)
     "Account"->explore.account(page)
     else->explore.browse(page)
    }
@@ -335,8 +338,15 @@ class Main:Activity(){
         cards.panel(true,true).apply{
          with(explore){pic(serviceImage(id),52,52,12);gap(9)}
          label(s.getString("name")+"\n₹"+(s.getInt("price")*n),15,true,true)
-         if(n>0){btn("−"){cart[id]=n-1;render()};label("  "+n+"  ",16,true).layoutParams.width=-2}
-         if(n<9)btn(if(n==0)"Add" else "+"){cart[id]=n+1;render()}
+         if(explore.isAc(id)){
+          panel().apply{
+           btn("Edit package"){explore.editAc(id)}
+           btn("Remove"){cart.remove(id);render()}
+          }.layoutParams=LinearLayout.LayoutParams(-2,-2)
+         }else{
+          if(n>0){btn("−"){cart[id]=n-1;render()};label("  "+n+"  ",16,true).layoutParams.width=-2}
+          if(n<9)btn(if(n==0)"Add" else "+"){cart[id]=n+1;render()}
+         }
         }
        }
       }
@@ -356,7 +366,7 @@ class Main:Activity(){
       }
       val pref=CheckBox(this@Main).apply{text="Avoid calling before arrival";isChecked=noCall;setOnCheckedChangeListener{_,checked->noCall=checked;saveCart()}}
       addView(pref)
-      label("Next: address, time, payment and review. No real SMS or payment.",14)
+      label("Next: address, appointment and confirm. No actual payment or SMS.",14)
       with(explore){action(if(verified)"Continue to checkout" else "Continue with mobile"){beginCheckout()}}
      }else{
       with(explore){action("Browse services"){group=-1;term="";go("Services")}}
@@ -369,8 +379,9 @@ class Main:Activity(){
       val discount=if(coupon=="RURAL10")minOf(200,total/10) else 0
       val due=total-discount+DEMO_FEE
       panel(true).apply{btn("Back"){checkoutBack()};label(headers[checkoutStep],22,true,true)}
-      label("Step ${checkoutStep+1} of 4",14,true)
-      val progress=ProgressBar(this@Main,null,android.R.attr.progressBarStyleHorizontal).apply{max=4;progress=checkoutStep+1}
+      val shownStep=if(checkoutStep>=2)3 else checkoutStep+1
+      label("Step $shownStep of 3",14,true)
+      val progress=ProgressBar(this@Main,null,android.R.attr.progressBarStyleHorizontal).apply{max=3;progress=shownStep}
       addView(progress,LinearLayout.LayoutParams(-1,dp(12)))
       when(checkoutStep){
        0->{
@@ -389,17 +400,48 @@ class Main:Activity(){
         }}
        }
        1->{
+        val days=dates()
+        val occupied=(0 until jobs.length()).map{jobs.getJSONObject(it)}.filter{it.optString("status")!="CANCELLED"}.map{it.optString("slot")}.toSet()
+        fun available(d:Int,t:Int)=days[d]+"T"+times[t] !in occupied
+        if(!available(dateIndex,timeIndex)){
+         val first=times.indices.firstOrNull{available(dateIndex,it)}
+         timeIndex=first?:0
+        }
         label("Choose a date",18,true)
-        val day=pick(dates(),dateIndex)
+        val strip=HorizontalScrollView(this@Main).apply{isHorizontalScrollBarEnabled=false}
+        val dayRow=LinearLayout(this@Main).apply{orientation=0}
+        strip.addView(dayRow);addView(strip,LinearLayout.LayoutParams(-1,-2))
+        val dateButtons=mutableListOf<Button>()
+        val slotButtons=mutableListOf<Button>()
+        fun buttonStyle(v:Button,selected:Boolean,enabled:Boolean=true){
+         v.background=GradientDrawable().apply{setColor(if(selected)green else Color.WHITE);cornerRadius=dp(12).toFloat();setStroke(dp(1),if(selected)green else Color.rgb(209,221,223))}
+         v.setTextColor(if(selected)Color.WHITE else if(enabled)ink else Color.GRAY);v.isEnabled=enabled
+        }
+        fun refreshSlots(){
+         dateButtons.forEachIndexed{i,v->buttonStyle(v,i==dateIndex)}
+         slotButtons.forEachIndexed{i,v->val free=available(dateIndex,i);v.text=times[i]+if(free)"" else " · Taken";buttonStyle(v,i==timeIndex&&free,free)}
+        }
+        days.forEachIndexed{i,date->
+         val day=LocalDate.parse(date)
+         val button=Button(this@Main).apply{
+          text=day.format(java.time.format.DateTimeFormatter.ofPattern("EEE\ndd MMM",java.util.Locale.ENGLISH))
+          isAllCaps=false;textSize=12f;minWidth=0;minimumWidth=0;setPadding(dp(3),dp(4),dp(3),dp(4))
+          setOnClickListener{dateIndex=i;timeIndex=times.indices.firstOrNull{available(i,it)}?:0;refreshSlots()}
+         }
+         dateButtons.add(button);dayRow.addView(button,LinearLayout.LayoutParams(dp(74),dp(62)).apply{setMargins(dp(2),dp(4),dp(2),dp(4))})
+        }
+        strip.post{strip.scrollTo(dp(78)*dateIndex,0)}
         label("Choose a visit time",18,true)
-        val time=pick(times,timeIndex)
-        fun remember(v:Spinner,f:(Int)->Unit){v.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
-         override fun onItemSelected(p:AdapterView<*>?,view:View?,i:Int,k:Long){f(i)}
-         override fun onNothingSelected(p:AdapterView<*>?){}
+        val slotRow=panel(true)
+        times.forEachIndexed{i,_->
+         val button=Button(this@Main).apply{isAllCaps=false;textSize=12f;minWidth=0;minimumWidth=0;setPadding(dp(3),0,dp(3),0);setOnClickListener{timeIndex=i;refreshSlots()}}
+         slotButtons.add(button);slotRow.addView(button,LinearLayout.LayoutParams(0,dp(54),1f).apply{setMargins(dp(3),dp(3),dp(3),dp(3))})
+        }
+        refreshSlots()
+        label("Demo availability · final reservation checked when you confirm.",14)
+        with(explore){action(if(editFromReview)"Save visit time" else "Review booking"){
+         if(!available(dateIndex,timeIndex))notice("Choose an available visit time")else checkoutNext()
         }}
-        remember(day){dateIndex=it};remember(time){timeIndex=it}
-        label("Slots are test options; availability is checked when you book.",14)
-        with(explore){action(if(editFromReview)"Save visit time" else "Continue to payment"){dateIndex=day.selectedItemPosition;timeIndex=time.selectedItemPosition;checkoutNext()}}
        }
        2->{
         label("Select a payment method",18,true)
@@ -425,7 +467,12 @@ class Main:Activity(){
         }
         panel(box=true).apply{label("Service address",18,true);label(address);btn("Edit address"){checkoutEdit(0)}}
         panel(box=true).apply{label("Visit",18,true);label(dates()[dateIndex]+"  ·  "+times[timeIndex]);btn("Edit time"){checkoutEdit(1)}}
-        panel(box=true).apply{label("Payment method",18,true);label(paymentMethods[payIndex]);btn("Edit payment"){checkoutEdit(2)}}
+        panel(box=true).apply{
+         label("Payment method",18,true)
+         label(paymentMethods[payIndex])
+         btn("Edit payment"){checkoutEdit(2)}
+         label("No payment will be collected in this test.",13)
+        }
         if(url.isNotBlank())label("The test server calculates the final price at booking.",14)
         root.panel(box=true).apply{with(explore){action("Confirm test booking · ₹"+due){
          if(address.trim().length !in 5..200){checkoutEdit(0);notice("Enter a valid sample address")}
@@ -456,7 +503,8 @@ class Main:Activity(){
   }
   if(partner)root.panel(true).apply{
    btn("My jobs",true){tab="Jobs";render();request()}
-  }else if(tab !in listOf("Checkout","Confirmation"))explore.bottom(root,total)
+  }else if(tab=="AcOptions")explore.acOptionFooter(root)
+  else if(tab !in listOf("Checkout","Confirmation"))explore.bottom(root,total)
   setContentView(root)
   // On API 35 the window decor/controller may not exist before setContentView.
   // Only touch the controller of the attached view, including on subsequent renders.

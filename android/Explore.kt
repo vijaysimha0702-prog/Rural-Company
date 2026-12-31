@@ -22,6 +22,26 @@ class Explore(val a:Main){
  var previous="Home"
  var cartPrevious="Home"
  var term=""
+ val acFamilies=listOf(1,33,34,35,36)
+ var acFamily=1
+ var acSelected=1
+ var acOptionsBack="Ac"
+ var acPrevious="Home"
+ private var acFooter:TextView?=null
+ private fun service(id:Int)=services.firstOrNull{it.getInt("id")==id}
+ private fun price(id:Int)=service(id)?.getInt("price")?:0
+ private fun acOptions(family:Int)=services.filter{spec(it.getInt("id"))?.parent==family}
+ private fun acTitle(family:Int)=when(family){1->"AC cleaning";33->"AC repair";34->"Gas refill & leak check";35->"AC installation";else->"AC removal"}
+ private fun selectedInFamily(family:Int)=a.cart.entries.filter{spec(it.key)?.parent==family&&it.value>0}
+ private fun openAc(family:Int=1,id:Int=family,fromCart:Boolean=false){
+  acFamily=family
+  acSelected=if(fromCart)id else selectedInFamily(family).firstOrNull()?.key?:id
+  acOptionsBack=if(fromCart)"Cart" else "Ac"
+  go("AcOptions")
+ }
+ fun editAc(id:Int){openAc(spec(id)?.parent?:id,id,true)}
+ fun isAc(id:Int)=spec(id)?.parent in acFamilies
+
  val services get()=a.data.getJSONArray("services").let{arr->(0 until arr.length()).map{arr.getJSONObject(it)}}
  fun dp(n:Int)=a.dp(n)
  fun res(s:String)=a.resources.getIdentifier(s,"drawable",a.packageName)
@@ -54,10 +74,18 @@ class Explore(val a:Main){
  }
  fun View.tap(f:()->Unit){isFocusable=true;setOnClickListener{if(!a.busy)f()}}
  fun go(target:String){if(target=="Cart"&&a.tab!="Cart")cartPrevious=a.tab;a.tab=target;a.render()}
- fun open(id:Int){previous=a.tab;current=id;go("Detail")}
+ fun open(id:Int){
+  if(isAc(id)){
+   acPrevious=a.tab
+   if(id==1)go("Ac")
+   else openAc(spec(id)?.parent?:id,id)
+  }else{previous=a.tab;current=id;go("Detail")}
+ }
  fun back(){
   when(a.tab){
    "Detail"->go(previous)
+   "Ac"->go(acPrevious)
+   "AcOptions"->go(acOptionsBack)
    "Cart"->go(cartPrevious.takeIf{it !in listOf("Cart","Checkout","Confirmation")}?: "Home")
    "Home"->a.finish()
    else->go(if(a.partner)"Jobs" else "Home")
@@ -178,18 +206,18 @@ class Explore(val a:Main){
  }
  fun isSaved(id:Int)=prefs.getBoolean("save$id",false)
  fun LinearLayout.serviceRow(s:JSONObject){
-  val id=s.getInt("id");val name=s.getString("name")
+  val id=s.getInt("id");val name=if(id==1)"AC service & repair" else s.getString("name")
   box(true){
    pad(0,12)
    pic(serviceImage(id),78,78,14);gap(12)
    box(false,0,1f){
     txt(name,16,navy,true);gap(5)
-    txt("₹"+s.getInt("price")+"   ·   "+duration(id),14,muted)
+    txt(if(id==1)"Cleaning, repair, installation" else "₹"+s.getInt("price")+"   ·   "+duration(id),14,muted)
     gap(5);txt("View details",13,teal,true)
    }
    val n=a.cart[id]?:0
    val options=services.count{spec(it.getInt("id"))?.parent==id}
-   txt(if(options>1) "$options options" else if(n==0)"+ Add" else "$n added",14,teal,true).apply{
+   txt(if(id==1) "Explore" else if(options>1) "$options options" else if(n==0)"+ Add" else "$n added",14,teal,true).apply{
     background=shape(Color.rgb(227,246,242),12);pad(12,12)
     tap{if(options>1||n>0)open(id)else{a.cart[id]=1;a.render()}}
    }
@@ -213,7 +241,7 @@ class Explore(val a:Main){
     val id=s.getInt("id")
     if(saved&&!isSaved(id))continue
     if(!saved&&category!=null&&id !in category.services)continue
-    if(!saved&&term.isBlank()&&spec(id)?.parent!=id)continue
+    if(!saved&&term.isBlank()&&(spec(id)?.parent!=id||(isAc(id)&&id!=1)))continue
     if(matchesService(id,s.getString("name"),term))results.serviceRow(s)
    }
    if(results.childCount==0){
@@ -228,6 +256,117 @@ class Explore(val a:Main){
    override fun onTextChanged(s:CharSequence?,i:Int,n:Int,c:Int){term=s.toString();filter()}
   })
   if(a.tab=="Search")search.post{search.requestFocus();a.getSystemService(InputMethodManager::class.java).showSoftInput(search,0)}
+ }
+ fun acPage(page:LinearLayout)=with(page){
+  pad(16,12);top("AC care")
+  box(true){
+   background=shape(soft,18);pad(12,12)
+   box(false,0,1f){
+    txt("Keep your home cool",23,navy,true);gap(6)
+    txt("Cleaning, fault diagnosis, installation and removal.",14,muted)
+    gap(8);txt("Sample rates · test bookings",12,teal,true)
+   }
+   gap(10);pic("service1",94,106,14)
+  }
+  gap(22);titleRow("Choose a service")
+  gap(6)
+  for(family in acFamilies){
+   val options=acOptions(family)
+   if(options.isEmpty())continue
+   val selected=selectedInFamily(family)
+   box{
+    background=shape(soft,16);pad(14,12)
+    box(true){
+     box(false,0,1f){
+      txt(acTitle(family),18,navy,true);gap(4)
+      val min=options.minOf{it.getInt("price")}
+      txt((if(options.size>1)"From " else "")+"₹"+min+"  ·  "+if(family==1)"1–9 AC units" else if(options.size>1)"${options.size} choices" else duration(family),14,teal,true)
+     }
+     gap(8)
+     txt(if(selected.isEmpty())"Choose" else "Edit",14,teal,true).apply{background=shape(white,12);pad(14,12);tap{openAc(family)}}
+    }
+    gap(7)
+    txt(when(family){1->"Foam and water-jet cleaning, filter care and basic gas check.";33->"Tell us what the AC is doing. Inspection and repair estimate.";34->"Leak inspection and compatible refrigerant refill.";35->"Select split or window AC installation.";else->"Select split or window AC removal."},14,muted)
+    if(selected.isNotEmpty()){gap(6);txt(selected.joinToString{service(it.key)?.getString("name")?:acTitle(family)}+" in cart",13,teal,true)}
+    tap{openAc(family)}
+   }
+   gap(10)
+  }
+  txt("Extra parts and work are quoted separately before service.",13,muted);gap(18)
+ }
+ fun acOptionPage(page:LinearLayout)=with(page){
+  pad(16,12);top(acTitle(acFamily))
+  val options=acOptions(acFamily)
+  if(options.none{it.getInt("id")==acSelected})acSelected=options.firstOrNull()?.getInt("id")?:acFamily
+  val isCleaning=acFamily==1
+  txt(if(isCleaning)"How many ACs need cleaning?" else if(acFamily==33)"What needs attention?" else if(acFamily==34)"Review the gas refill service" else "Choose your AC type",22,navy,true)
+  gap(6)
+  txt(if(isCleaning)"Select one package for all your accessible split or window units." else "Select the service for your visit.",14,muted);gap(12)
+  val choices=mutableListOf<Pair<Int,LinearLayout>>()
+  lateinit var summary:TextView
+  lateinit var included:TextView
+  lateinit var excluded:TextView
+  lateinit var saveLabel:TextView
+  fun refresh(){
+   for((id,card) in choices){
+    val chosen=id==acSelected
+    card.background=shape(if(chosen)Color.rgb(224,244,238) else soft,12).apply{setStroke(dp(if(chosen)2 else 1),if(chosen)teal else Color.rgb(217,226,228))}
+    card.isSelected=chosen
+   }
+   val item=spec(acSelected)
+   summary.text="₹"+price(acSelected)+"   ·   "+duration(acSelected)
+   included.text=item?.scope.orEmpty()
+   excluded.text=item?.excludes.orEmpty()
+   val units=if(isCleaning)options.indexOfFirst{it.getInt("id")==acSelected}+1 else 1
+   val saving=if(isCleaning)units*price(1)-price(acSelected) else 0
+   saveLabel.text=if(saving>0)"You save ₹$saving compared with individual cleaning" else "Test price · final total shown in cart"
+   acFooter?.text=if(selectedInFamily(acFamily).isNotEmpty())"Update cart  ·  ₹"+price(acSelected) else "Add to cart  ·  ₹"+price(acSelected)
+  }
+  fun LinearLayout.choice(item:JSONObject,w:Int=-1,weight:Float=0f){
+   val id=item.getInt("id")
+   box(false,w,weight){
+    pad(10,10)
+    val idx=options.indexOf(item)+1
+    txt(if(isCleaning)"$idx "+if(idx==1)"AC" else "ACs" else item.getString("name"),15,navy,true)
+    gap(5);txt("₹"+item.getInt("price"),15,teal,true)
+    choices.add(id to this)
+    contentDescription=(if(isCleaning)"$idx "+if(idx==1)"AC" else "ACs" else item.getString("name"))+", ₹"+item.getInt("price")
+    tap{acSelected=id;refresh()}
+   }
+  }
+  if(isCleaning){
+   for(row in options.chunked(3)){
+    box(true){row.forEachIndexed{i,item->if(i>0)gap(7);choice(item,0,1f)}}
+    gap(7)
+   }
+  }else for(item in options){choice(item);gap(7)}
+  gap(12)
+  box{
+   background=shape(soft,16);pad(14,12)
+   summary=txt("",20,navy,true)
+   gap(4);saveLabel=txt("",13,teal,true)
+   gap(14);txt("What’s included",16,navy,true);gap(5);included=txt("",14,muted)
+   gap(12);txt("Not included",16,navy,true);gap(5);excluded=txt("",14,muted)
+   gap(8);txt("Additional work needs your approval.",13,muted)
+  }
+  gap(20);refresh()
+ }
+ fun acOptionFooter(root:LinearLayout){
+  acFooter=null
+  with(root){
+   box{
+    background=shape(white,0);pad(16,10)
+    acFooter=txt(if(selectedInFamily(acFamily).isNotEmpty())"Update cart  ·  ₹"+price(acSelected) else "Add to cart  ·  ₹"+price(acSelected),16,white,true).apply{
+     background=shape(teal,14);layoutParams.width=-1;gravity=Gravity.CENTER;pad(8,16)
+     tap{
+      if(service(acSelected)==null)return@tap
+      // A package represents the entire selection; don't silently accumulate duplicate packages.
+      replaceAcPackage(a.cart,acSelected)
+      go(acOptionsBack)
+     }
+    }
+   }
+  }
  }
  fun detail(page:LinearLayout)=with(page){
   val id=current;val s=services.first{it.getInt("id")==id}
@@ -300,7 +439,7 @@ class Explore(val a:Main){
    }
   }
   if(a.verified)action("End test session"){a.verified=false;a.coupon="";a.cart.clear();a.address="";go("Home")}
-  gap(24);txt("Rural Company   ·   1.3.0 test",13,muted)
+  gap(24);txt("Rural Company   ·   1.4.0 test",13,muted)
  }
  fun bottom(root:LinearLayout,total:Int)=with(root){
   val count=a.cart.values.sum()
@@ -311,7 +450,7 @@ class Explore(val a:Main){
    setBackgroundColor(white);elevation=dp(6).toFloat();pad(4,4)
    val tabs=listOf("Home","Services","Jobs","Cart","Account")
    tabs.forEachIndexed{i,t->
-    val active=a.tab==t||(t=="Services"&&a.tab in listOf("Search","Detail"))
+    val active=a.tab==t||(t=="Services"&&a.tab in listOf("Search","Detail","Ac","AcOptions"))
     val color=if(active)teal else muted
     box(false,0,1f){
      gravity=Gravity.CENTER;pad(0,7)

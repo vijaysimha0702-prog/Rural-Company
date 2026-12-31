@@ -141,6 +141,14 @@ val catalog=listOf(
 const val DEMO_FEE=79
 val specs=catalog.associateBy{it.id}
 fun spec(id:Int)=specs[id]
+val acServiceFamilies=setOf(1,33,34,35,36)
+fun replaceAcPackage(cart:MutableMap<Int,Int>,id:Int){
+ val family=spec(id)?.parent?:error("Unknown service")
+ require(family in acServiceFamilies)
+ cart.keys.filter{spec(it)?.parent==family}.toList().forEach{cart.remove(it)}
+ cart[id]=1
+}
+
 data class Category(val title:String,val services:List<Int>)
 val categories=listOf("Cleaning","Appliances","Repairs","Painting","Beauty","Farm care","Solar","Pumps").mapIndexed{i,title->Category(title,catalog.filter{it.category==i}.map{it.id})}
 fun serviceImage(id:Int)="service"+((spec(id)?.parent?:id).let{if(it<=20)it else when(it){21,22,23,24,25,27,33,34,35,36->1;26->17;28,29,30->14;31->11;32->18;else->1}})
