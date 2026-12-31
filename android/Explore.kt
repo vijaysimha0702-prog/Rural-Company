@@ -20,6 +20,7 @@ class Explore(val a:Main){
  var group=-1
  var current=1
  var previous="Home"
+ var cartPrevious="Home"
  var term=""
  val services get()=a.data.getJSONArray("services").let{arr->(0 until arr.length()).map{arr.getJSONObject(it)}}
  fun dp(n:Int)=a.dp(n)
@@ -52,11 +53,12 @@ class Explore(val a:Main){
   place(v,w,h);return v
  }
  fun View.tap(f:()->Unit){isFocusable=true;setOnClickListener{if(!a.busy)f()}}
- fun go(target:String){a.tab=target;a.render()}
+ fun go(target:String){if(target=="Cart"&&a.tab!="Cart")cartPrevious=a.tab;a.tab=target;a.render()}
  fun open(id:Int){previous=a.tab;current=id;go("Detail")}
  fun back(){
   when(a.tab){
    "Detail"->go(previous)
+   "Cart"->go(cartPrevious.takeIf{it !in listOf("Cart","Checkout","Confirmation")}?: "Home")
    "Home"->a.finish()
    else->go(if(a.partner)"Jobs" else "Home")
   }
@@ -270,7 +272,7 @@ class Explore(val a:Main){
    }
   }
   if(a.verified)action("End test session"){a.verified=false;a.coupon="";a.cart.clear();a.address="";go("Home")}
-  gap(24);txt("Rural Company   ·   1.2.1 preview",13,muted)
+  gap(24);txt("Rural Company   ·   1.2.3 test",13,muted)
  }
  fun bottom(root:LinearLayout,total:Int)=with(root){
   val count=a.cart.values.sum()

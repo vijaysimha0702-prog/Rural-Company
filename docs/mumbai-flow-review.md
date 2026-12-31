@@ -47,3 +47,7 @@ Signed-in identity, saved addresses, actual slot reservation, checkout payment, 
 5. A reschedule releases the previous slot only after the new one is reserved.
 6. A cancelled prepaid booking creates one refund and a customer-visible status.
 7. A completed job creates a receipt, review opportunity and eligible warranty window.
+
+## 1.2.3 checkout iteration
+
+Preserve the home/catalogue visual design. Split checkout into four explicit steps after cart and test verification: sample address, time, simulated payment and review. A successful submission shows a booking reference and routes to Bookings. Edits return to review without losing the other selections; decline/slot errors stay on review. The local cart and coupon survive restart in the same install. Address and verification remain session-only. CI acceptance tests cover cart persistence, review edit, declined payment retry and partner completion. No real identity, slot availability, payment or dispatch is added.

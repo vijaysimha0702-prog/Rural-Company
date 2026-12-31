@@ -29,6 +29,52 @@ class Main:Activity(){
  var dateIndex=0
  var payIndex=0
  var timeIndex=0
+ var checkoutStep=0
+ var editFromReview=false
+ var bookingError=""
+ var lastBookingId=""
+ private val checkoutPrefs by lazy{getSharedPreferences("checkout-draft",0)}
+ private val paymentMethods=listOf("Pay after service","UPI · test","Card · test","Wallet · test","Net banking · test","Decline payment · test")
+ private val times=listOf("09:00","12:00","16:00")
+ private fun dates()=(1L..14L).map{LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(it).toString()}
+ private fun restoreCart(){
+  if(partner)return
+  runCatching{
+   val stored=JSONObject(checkoutPrefs.getString("cart","{}")?:"{}")
+   stored.keys().forEach{key->val id=key.toIntOrNull();val count=stored.optInt(key);if(id!=null&&id in 1..20&&count in 1..9)cart[id]=count}
+   coupon=checkoutPrefs.getString("coupon","").orEmpty().takeIf{it=="RURAL10"}?:""
+  }
+ }
+ private fun saveCart(){
+  if(partner||url.isNotBlank())return
+  if(cart.values.none{it>0})coupon=""
+  val serialized=JSONObject(cart.filterValues{it>0}.mapKeys{it.key.toString()}).toString()
+  if(checkoutPrefs.getString("cart","")!=serialized||checkoutPrefs.getString("coupon","")!=coupon)
+   checkoutPrefs.edit().putString("cart",serialized).putString("coupon",coupon).apply()
+ }
+ private fun hideKeyboard(){
+  currentFocus?.let{getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken,0)}
+ }
+ fun beginCheckout(){
+  if(cart.values.none{it>0})return
+  if(!verified){verifyDemo();return}
+  checkoutStep=0;editFromReview=false;bookingError="";tab="Checkout";render()
+ }
+ private fun checkoutNext(){
+  hideKeyboard()
+  checkoutStep=if(editFromReview)3 else minOf(3,checkoutStep+1)
+  editFromReview=false;render()
+ }
+ private fun checkoutEdit(step:Int){
+  checkoutStep=step;editFromReview=true;bookingError="";render()
+ }
+ private fun checkoutBack(){
+  hideKeyboard()
+  if(editFromReview){editFromReview=false;checkoutStep=3}
+  else if(checkoutStep>0)checkoutStep--
+  else tab="Cart"
+  render()
+ }
  lateinit var page:LinearLayout
  fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
  fun LinearLayout.panel(horizontal:Boolean=false,box:Boolean=false):LinearLayout{
@@ -70,11 +116,17 @@ class Main:Activity(){
  override fun onCreate(b:Bundle?){
   super.onCreate(b)
   tab=if(partner)"Jobs" else "Home"
+  restoreCart()
   if(android.os.Build.VERSION.SDK_INT>=33)onBackInvokedDispatcher.registerOnBackInvokedCallback(0){navigateBack()}
   render()
  }
  fun navigateBack(){
-  if(partner&&tab=="Jobs")finish() else explore.back()
+  if(busy)return
+  when(tab){
+   "Checkout"->checkoutBack()
+   "Confirmation"->{tab="Jobs";render();request()}
+   else->if(partner&&tab=="Jobs")finish() else explore.back()
+  }
  }
  @Deprecated("Legacy Android")
  override fun onBackPressed(){navigateBack()}
@@ -106,13 +158,16 @@ class Main:Activity(){
     val result=remote(path,q)
     runOnUiThread{
      busy=false
-     if(path=="jobs"){cart.clear();coupon="";tab="Jobs";notice("Test booking confirmed")}
+     if(path=="jobs"){
+      lastBookingId=q.getString("id");cart.clear();coupon="";bookingError="";tab="Confirmation";saveCart()
+      if(url.isNotBlank())render()
+     }
      if(path!="state"&&url.isNotBlank())request()
      else if(tab!="Jobs"||result.toString()!=data.toString()||path!="state"){data=result;render()}
     }
    }catch(e:Exception){
     Log.w("Rural","Failed "+path+" "+e.javaClass.simpleName)
-    runOnUiThread{busy=false;notice(if(url.isBlank()&&partner&&e is IllegalArgumentException)"Open the customer app first, then refresh" else e.message?:"Unable to refresh")}
+    runOnUiThread{busy=false;val message=if(url.isBlank()&&partner&&e is IllegalArgumentException)"Open the customer app first, then refresh" else e.message?:"Unable to refresh";if(path=="jobs"){bookingError=message;render()}else notice(message)}
    }
   }.start()
  }
@@ -171,7 +226,7 @@ class Main:Activity(){
     AlertDialog.Builder(this).setTitle("Verify demo code").setMessage("Test code: $code\nExpires in 2 minutes.").setView(input)
      .setNegativeButton("Cancel",null).setPositiveButton("Verify"){_,_->
       if(android.os.SystemClock.elapsedRealtime()-start<120000&&input.text.toString()==code.toString()){
-       verified=true;render()
+       verified=true;beginCheckout()
       }else notice("Incorrect or expired. Request a new test code.")
      }.show()
    }.show()
@@ -185,9 +240,10 @@ class Main:Activity(){
  }
  override fun onPause(){handler.removeCallbacks(follow);super.onPause()}
  fun render(){
+  saveCart()
   val root=LinearLayout(this);root.orientation=1
   val home=tab=="Home"
-  val custom=!partner&&tab !in listOf("Cart","Jobs","Connect")
+  val custom=!partner&&tab !in listOf("Cart","Jobs","Connect","Checkout","Confirmation")
   root.setBackgroundColor(if(home)explore.navy else if(custom)Color.WHITE else cream)
   val x=if(partner)dp(16) else 0
   val y=if(partner)dp(10) else 0
@@ -240,14 +296,16 @@ class Main:Activity(){
        label((mapOf("OPEN" to "Awaiting partner","ACCEPTED" to "Accepted","STARTED" to "In progress","DONE" to "Completed","CANCELLED" to "Cancelled")[status]?:status)+"   /   "+j.getString("slot").replace("T","  "),14)
        label(j.getString("items"),18,true);label(j.getString("address"))
        label("₹"+j.getInt("total")+"  ·  "+j.getString("payment"),16,true)
+       label("Reference: "+j.getString("id").take(8),13)
+       label(when(status){"OPEN"->"Waiting for a partner to accept";"ACCEPTED"->"Partner assigned · visit scheduled";"STARTED"->"Work started";"DONE"->"Service complete";"CANCELLED"->"Booking cancelled";else->status},14)
        val next=if(partner)mapOf("OPEN" to "ACCEPTED","ACCEPTED" to "STARTED","STARTED" to "DONE")[status] else if(status=="OPEN")"CANCELLED" else null
        if(next!=null)btn(mapOf("ACCEPTED" to "Accept job","STARTED" to "Start work","DONE" to "Complete","CANCELLED" to "Cancel booking").getValue(next)){
-        AlertDialog.Builder(this@Main).setMessage("Change status to "+next+"?").setPositiveButton("Confirm"){_,_->request("jobs/"+j.getString("id")+"/"+next)}.setNegativeButton("Back",null).show()
+        AlertDialog.Builder(this@Main).setMessage(when(next){"ACCEPTED"->"Accept this booking?";"STARTED"->"Confirm work has started?";"DONE"->"Mark this service as completed?";else->"Cancel this booking?"}).setPositiveButton("Confirm"){_,_->request("jobs/"+j.getString("id")+"/"+next)}.setNegativeButton("Back",null).show()
        }
       }
      }
     }
-    else->{
+    "Cart"->{
      label("Your cart",26,true)
      val cards=panel()
       list.forEach{s->
@@ -275,41 +333,104 @@ class Main:Activity(){
        }}
 
       }
-      if(!verified){
-       label("Use a demo code to continue. No real SMS or payment.",14)
-       with(explore){action("Continue with mobile"){verifyDemo()}}
-      }else{
-      label("Schedule your visit",20,true)
-      if(address.isBlank())address=explore.prefs.getString("area","").orEmpty()
-      val addr=field("House, village or city, PIN",address)
-      addr.addTextChangedListener(object:TextWatcher{
-       override fun beforeTextChanged(s:CharSequence?,i:Int,n:Int,c:Int){}
-       override fun afterTextChanged(s:Editable?){}
-       override fun onTextChanged(s:CharSequence?,i:Int,n:Int,c:Int){address=s.toString()}
-      })
-      val dates=(1L..14L).map{LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(it).toString()}
-      val times=listOf("09:00","12:00","16:00")
-      val day=pick(dates,dateIndex);val time=pick(times,timeIndex)
-      label("Payment method  ·  simulation only",15,true)
-      val pay=pick(listOf("Pay after service","UPI · test","Card · test","Wallet · test","Net banking · test","Decline payment · test"),payIndex)
-      fun remember(v:Spinner,f:(Int)->Unit){v.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
-       override fun onItemSelected(p:AdapterView<*>?,view:View?,i:Int,k:Long){f(i)}
-       override fun onNothingSelected(p:AdapterView<*>?){}
-      }}
-      remember(day){dateIndex=it};remember(time){timeIndex=it};remember(pay){payIndex=it}
-      btn("Book test visit · ₹"+due){
-       address=addr.text.toString().trim();dateIndex=day.selectedItemPosition;timeIndex=time.selectedItemPosition;payIndex=pay.selectedItemPosition
-       if(address.length !in 5..200)notice("Enter an address of 5–200 characters")
-       else request("jobs",JSONObject().put("id",UUID.randomUUID().toString()).put("address",address).put("cart",JSONObject(cart.filterValues{it>0}.mapKeys{it.key.toString()})).put("slot",dates[dateIndex]+"T"+times[timeIndex]).put("coupon",coupon).put("payment",when(payIndex){0->"CASH";5->"DECLINE";else->"TEST"}))
-      }
+      label("Next: address, time, payment and review. No real SMS or payment.",14)
+      with(explore){action(if(verified)"Continue to checkout" else "Continue with mobile"){beginCheckout()}}
+     }else{
+      with(explore){action("Browse services"){group=-1;term="";go("Services")}}
+     }
+    }
+    "Checkout"->{
+     if(total<=0){label("Your cart is empty",22,true);btn("Browse services"){tab="Services";render()}}
+     else{
+      val headers=listOf("Service address","Schedule your visit","Payment method","Review booking")
+      val discount=if(coupon=="RURAL10")minOf(200,total/10) else 0
+      val due=total-discount
+      panel(true).apply{btn("Back"){checkoutBack()};label(headers[checkoutStep],22,true,true)}
+      label("Step ${checkoutStep+1} of 4",14,true)
+      val progress=ProgressBar(this@Main,null,android.R.attr.progressBarStyleHorizontal).apply{max=4;progress=checkoutStep+1}
+      addView(progress,LinearLayout.LayoutParams(-1,dp(12)))
+      when(checkoutStep){
+       0->{
+        label("Where should the professional visit?",18,true)
+        label("Enter a sample address or use your selected area. Do not enter personal details.",14)
+        if(address.isBlank())address=explore.prefs.getString("area","").orEmpty()
+        val addr=field("House, village or city, PIN",address)
+        addr.addTextChangedListener(object:TextWatcher{
+         override fun beforeTextChanged(s:CharSequence?,i:Int,n:Int,c:Int){}
+         override fun afterTextChanged(s:Editable?){}
+         override fun onTextChanged(s:CharSequence?,i:Int,n:Int,c:Int){address=s.toString()}
+        })
+        with(explore){action(if(editFromReview)"Save address" else "Continue to schedule"){
+         address=addr.text.toString().trim()
+         if(address.length !in 5..200)notice("Enter an address of 5–200 characters")else checkoutNext()
+        }}
+       }
+       1->{
+        label("Choose a date",18,true)
+        val day=pick(dates(),dateIndex)
+        label("Choose a visit time",18,true)
+        val time=pick(times,timeIndex)
+        fun remember(v:Spinner,f:(Int)->Unit){v.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
+         override fun onItemSelected(p:AdapterView<*>?,view:View?,i:Int,k:Long){f(i)}
+         override fun onNothingSelected(p:AdapterView<*>?){}
+        }}
+        remember(day){dateIndex=it};remember(time){timeIndex=it}
+        label("Slots are test options; availability is checked when you book.",14)
+        with(explore){action(if(editFromReview)"Save visit time" else "Continue to payment"){dateIndex=day.selectedItemPosition;timeIndex=time.selectedItemPosition;checkoutNext()}}
+       }
+       2->{
+        label("Select a payment method",18,true)
+        label("Simulation only. No money is collected and no card information is needed.",14)
+        val pay=RadioGroup(this@Main).apply{orientation=RadioGroup.VERTICAL}
+        paymentMethods.forEachIndexed{i,name->
+         pay.addView(RadioButton(this@Main).apply{id=1000+i;text=name;minHeight=dp(48)})
+        }
+        pay.check(1000+payIndex);pay.setOnCheckedChangeListener{_,id->if(id-1000 in paymentMethods.indices)payIndex=id-1000};addView(pay)
+        with(explore){action(if(editFromReview)"Save payment" else "Review booking"){payIndex=(pay.checkedRadioButtonId-1000).coerceIn(paymentMethods.indices);checkoutNext()}}
+       }
+       3->{
+        label("Check the service, address and time before confirming.",14)
+        panel(box=true).apply{
+         label("Services",18,true)
+         list.forEach{s->val n=cart[s.getInt("id")]?:0;if(n>0)label(s.getString("name")+" × "+n+"  ·  ₹"+n*s.getInt("price"))}
+         label("Services ₹"+total+" · Fees ₹0")
+         if(discount>0)label("RURAL10 −₹"+discount)
+         label("Total ₹"+due,20,true)
+         btn("Edit cart"){tab="Cart";render()}
+        }
+        panel(box=true).apply{label("Service address",18,true);label(address);btn("Edit address"){checkoutEdit(0)}}
+        panel(box=true).apply{label("Visit",18,true);label(dates()[dateIndex]+"  ·  "+times[timeIndex]);btn("Edit time"){checkoutEdit(1)}}
+        panel(box=true).apply{label("Payment method",18,true);label(paymentMethods[payIndex]);btn("Edit payment"){checkoutEdit(2)}}
+        if(url.isNotBlank())label("The test server calculates the final price at booking.",14)
+        if(bookingError.isNotBlank())label("Booking not confirmed: "+bookingError,16,true)
+        root.panel(box=true).apply{with(explore){action("Confirm test booking · ₹"+due){
+         if(address.trim().length !in 5..200){checkoutEdit(0);notice("Enter a valid sample address")}
+         else{bookingError="";request("jobs",JSONObject().put("id",UUID.randomUUID().toString()).put("address",address.trim()).put("cart",JSONObject(cart.filterValues{it>0}.mapKeys{it.key.toString()})).put("slot",dates()[dateIndex]+"T"+times[timeIndex]).put("coupon",coupon).put("payment",when(payIndex){0->"CASH";5->"DECLINE";else->"TEST"}))}
+        }}}
+       }
       }
      }
+    }
+    "Confirmation"->{
+     label("Test booking confirmed",26,true)
+     label("Awaiting partner",20,true)
+     label("Booking reference: "+lastBookingId.take(8),14)
+     val booked=(0 until jobs.length()).map{jobs.getJSONObject(it)}.firstOrNull{it.optString("id")==lastBookingId}
+     if(booked!=null)panel(box=true).apply{
+      label(booked.getString("items"),18,true)
+      label(booked.getString("address"))
+      label(booked.getString("slot").replace("T","  "))
+      label("₹"+booked.getInt("total"),20,true)
+     }
+     label("The partner test app can now accept your booking. No real visit or payment will take place.",14)
+     with(explore){action("View bookings"){tab="Jobs";render();request()}}
+     btn("Continue shopping"){tab="Home";render()}
     }
    }
   }
   if(partner)root.panel(true).apply{
    btn("My jobs",true){tab="Jobs";render();request()}
-  }else explore.bottom(root,total)
+  }else if(tab !in listOf("Checkout","Confirmation"))explore.bottom(root,total)
   setContentView(root)
   // On API 35 the window decor/controller may not exist before setContentView.
   // Only touch the controller of the attached view, including on subsequent renders.
