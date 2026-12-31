@@ -32,6 +32,7 @@ class Main:Activity(){
  var checkoutStep=0
  var editFromReview=false
  var bookingError=""
+ var noCall=false
  var lastBookingId=""
  private val checkoutPrefs by lazy{getSharedPreferences("checkout-draft",0)}
  private val paymentMethods=listOf("Pay after service","UPI · test","Card · test","Wallet · test","Net banking · test","Decline payment · test")
@@ -41,16 +42,17 @@ class Main:Activity(){
   if(partner)return
   runCatching{
    val stored=JSONObject(checkoutPrefs.getString("cart","{}")?:"{}")
-   stored.keys().forEach{key->val id=key.toIntOrNull();val count=stored.optInt(key);if(id!=null&&id in 1..20&&count in 1..9)cart[id]=count}
+   stored.keys().forEach{key->val id=key.toIntOrNull();val count=stored.optInt(key);if(id!=null&&spec(id)!=null&&count in 1..9)cart[id]=count}
    coupon=checkoutPrefs.getString("coupon","").orEmpty().takeIf{it=="RURAL10"}?:""
+   noCall=checkoutPrefs.getBoolean("noCall",false)
   }
  }
  private fun saveCart(){
   if(partner||url.isNotBlank())return
-  if(cart.values.none{it>0})coupon=""
+  if(cart.values.none{it>0}){coupon="";noCall=false}
   val serialized=JSONObject(cart.filterValues{it>0}.mapKeys{it.key.toString()}).toString()
-  if(checkoutPrefs.getString("cart","")!=serialized||checkoutPrefs.getString("coupon","")!=coupon)
-   checkoutPrefs.edit().putString("cart",serialized).putString("coupon",coupon).apply()
+  if(checkoutPrefs.getString("cart","")!=serialized||checkoutPrefs.getString("coupon","")!=coupon||checkoutPrefs.getBoolean("noCall",false)!=noCall)
+   checkoutPrefs.edit().putString("cart",serialized).putString("coupon",coupon).putBoolean("noCall",noCall).apply()
  }
  private fun hideKeyboard(){
   currentFocus?.let{getSystemService(android.view.inputmethod.InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken,0)}
@@ -298,7 +300,26 @@ class Main:Activity(){
        label("₹"+j.getInt("total")+"  ·  "+j.getString("payment"),16,true)
        label("Reference: "+j.getString("id").take(8),13)
        label(when(status){"OPEN"->"Waiting for a partner to accept";"ACCEPTED"->"Partner assigned · visit scheduled";"STARTED"->"Work started";"DONE"->"Service complete";"CANCELLED"->"Booking cancelled";else->status},14)
-       val next=if(partner)mapOf("OPEN" to "ACCEPTED","ACCEPTED" to "STARTED","STARTED" to "DONE")[status] else if(status=="OPEN")"CANCELLED" else null
+       if(j.optBoolean("noCall"))label("Preference: avoid calling before arrival",13)
+       val next=if(partner)mapOf("OPEN" to "ACCEPTED","ACCEPTED" to "STARTED","STARTED" to "DONE")[status] else if(status in listOf("OPEN","ACCEPTED"))"CANCELLED" else null
+       if(!partner&&status in listOf("OPEN","ACCEPTED"))btn("Reschedule"){
+        val wrap=LinearLayout(this@Main).apply{orientation=1;setPadding(dp(16),0,dp(16),0)}
+        val day=wrap.pick(dates(),dates().indexOf(j.getString("slot").substringBefore("T")).coerceAtLeast(0))
+        val time=wrap.pick(times,times.indexOf(j.getString("slot").substringAfter("T")).coerceAtLeast(0))
+        AlertDialog.Builder(this@Main).setTitle("Choose a new visit time").setView(wrap).setNegativeButton("Back",null)
+         .setPositiveButton("Save"){_,_->request("jobs/"+j.getString("id")+"/RESCHEDULE",JSONObject().put("slot",dates()[day.selectedItemPosition]+"T"+times[time.selectedItemPosition]))}.show()
+       }
+       if(!partner&&status=="DONE"){
+        btn("View receipt"){
+         AlertDialog.Builder(this@Main).setTitle("Test service receipt").setMessage(j.getString("items")+"\nReference: "+j.getString("id").take(8)+"\nTotal: ₹"+j.getInt("total")+"\nPayment: "+j.getString("payment")+"\nNot a tax invoice.").setPositiveButton("Close",null).show()
+        }
+        if(j.optInt("rating") in 1..5)label("Your rating: "+j.optInt("rating")+" / 5",14)
+        else btn("Rate service"){
+         AlertDialog.Builder(this@Main).setTitle("Rate the completed test service").setItems(arrayOf("1 star","2 stars","3 stars","4 stars","5 stars")){_,which->
+          request("jobs/"+j.getString("id")+"/RATE",JSONObject().put("rating",which+1))
+         }.setNegativeButton("Back",null).show()
+        }
+       }
        if(next!=null)btn(mapOf("ACCEPTED" to "Accept job","STARTED" to "Start work","DONE" to "Complete","CANCELLED" to "Cancel booking").getValue(next)){
         AlertDialog.Builder(this@Main).setMessage(when(next){"ACCEPTED"->"Accept this booking?";"STARTED"->"Confirm work has started?";"DONE"->"Mark this service as completed?";else->"Cancel this booking?"}).setPositiveButton("Confirm"){_,_->request("jobs/"+j.getString("id")+"/"+next)}.setNegativeButton("Back",null).show()
        }
@@ -312,7 +333,7 @@ class Main:Activity(){
        val id=s.getInt("id");val n=cart[id]?:0
        if(n>0){
         cards.panel(true,true).apply{
-         with(explore){pic("service$id",52,52,12);gap(9)}
+         with(explore){pic(serviceImage(id),52,52,12);gap(9)}
          label(s.getString("name")+"\n₹"+(s.getInt("price")*n),15,true,true)
          if(n>0){btn("−"){cart[id]=n-1;render()};label("  "+n+"  ",16,true).layoutParams.width=-2}
          if(n<9)btn(if(n==0)"Add" else "+"){cart[id]=n+1;render()}
@@ -322,10 +343,10 @@ class Main:Activity(){
      if(cards.childCount==0)cards.label("Add a service from Home.")
      if(total>0){
       val discount=if(coupon=="RURAL10")minOf(200,total/10) else 0
-      val due=total-discount
+      val due=total-discount+DEMO_FEE
       panel(box=true).apply{
        label("Payment summary",18,true)
-       label("Services   ₹"+total+"    ·    Fees   ₹0")
+       label("Services   ₹"+total+"    ·    Demo booking fee   ₹"+DEMO_FEE)
        if(discount>0)label("RURAL10    −₹"+discount)
        label("Total   ₹"+due,18,true)
        with(explore){txt(if(coupon=="")"Apply RURAL10  ·  10% off up to ₹200" else "Remove coupon",14,teal,true).apply{
@@ -333,6 +354,8 @@ class Main:Activity(){
        }}
 
       }
+      val pref=CheckBox(this@Main).apply{text="Avoid calling before arrival";isChecked=noCall;setOnCheckedChangeListener{_,checked->noCall=checked;saveCart()}}
+      addView(pref)
       label("Next: address, time, payment and review. No real SMS or payment.",14)
       with(explore){action(if(verified)"Continue to checkout" else "Continue with mobile"){beginCheckout()}}
      }else{
@@ -344,7 +367,7 @@ class Main:Activity(){
      else{
       val headers=listOf("Service address","Schedule your visit","Payment method","Review booking")
       val discount=if(coupon=="RURAL10")minOf(200,total/10) else 0
-      val due=total-discount
+      val due=total-discount+DEMO_FEE
       panel(true).apply{btn("Back"){checkoutBack()};label(headers[checkoutStep],22,true,true)}
       label("Step ${checkoutStep+1} of 4",14,true)
       val progress=ProgressBar(this@Main,null,android.R.attr.progressBarStyleHorizontal).apply{max=4;progress=checkoutStep+1}
@@ -394,7 +417,8 @@ class Main:Activity(){
         panel(box=true).apply{
          label("Services",18,true)
          list.forEach{s->val n=cart[s.getInt("id")]?:0;if(n>0)label(s.getString("name")+" × "+n+"  ·  ₹"+n*s.getInt("price"))}
-         label("Services ₹"+total+" · Fees ₹0")
+         label("Services ₹"+total+" · Demo booking fee ₹"+DEMO_FEE)
+         if(noCall)label("Avoid calling before arrival",13)
          if(discount>0)label("RURAL10 −₹"+discount)
          label("Total ₹"+due,20,true)
          btn("Edit cart"){tab="Cart";render()}
@@ -405,7 +429,7 @@ class Main:Activity(){
         if(url.isNotBlank())label("The test server calculates the final price at booking.",14)
         root.panel(box=true).apply{with(explore){action("Confirm test booking · ₹"+due){
          if(address.trim().length !in 5..200){checkoutEdit(0);notice("Enter a valid sample address")}
-         else{bookingError="";request("jobs",JSONObject().put("id",UUID.randomUUID().toString()).put("address",address.trim()).put("cart",JSONObject(cart.filterValues{it>0}.mapKeys{it.key.toString()})).put("slot",dates()[dateIndex]+"T"+times[timeIndex]).put("coupon",coupon).put("payment",when(payIndex){0->"CASH";5->"DECLINE";else->"TEST"}))}
+         else{bookingError="";request("jobs",JSONObject().put("id",UUID.randomUUID().toString()).put("address",address.trim()).put("cart",JSONObject(cart.filterValues{it>0}.mapKeys{it.key.toString()})).put("slot",dates()[dateIndex]+"T"+times[timeIndex]).put("coupon",coupon).put("noCall",noCall).put("payment",when(payIndex){0->"CASH";5->"DECLINE";else->"TEST"}))}
         }}}
        }
        else->label("Return to the cart to continue.",14)
@@ -445,3 +469,4 @@ class Main:Activity(){
   }
  }
 }
+

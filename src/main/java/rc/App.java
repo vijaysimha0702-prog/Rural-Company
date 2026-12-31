@@ -28,13 +28,15 @@ public class App implements CommandLineRunner {
     throw new IllegalStateException("Set three distinct role tokens of 16+ characters");
   }
   {
-   int i=0;
-   for(String line:List.of("AC cleaning:499","Bathroom cleaning:399","Electrician visit:149","Plumber visit:149","Water pump inspection:249","Solar panel cleaning:349","Tractor inspection:499","Carpenter visit:199","Haircut:199","Pest control:799","Painting estimate:149","Inverter inspection:199","Salon facial:699","Spa at home:999","Kitchen cleaning:649","Sofa cleaning:499","Full home cleaning:2499","Water purifier installation:599","Smart lock installation:749","Hair styling:449")){
-    String[] s=line.split(":");
-    i++;
-    if(db.queryForObject("select count(*) from services where id=?",Integer.class,i)==0)
-     db.update("insert into services values(?,?,?)",i,s[0],Integer.parseInt(s[1]));
-   }
+   try(var stream=App.class.getResourceAsStream("/catalog.tsv");
+       var reader=new java.io.BufferedReader(new java.io.InputStreamReader(
+        java.util.Objects.requireNonNull(stream),java.nio.charset.StandardCharsets.UTF_8))){
+    for(String line;(line=reader.readLine())!=null;){
+     String[] fields=line.split("\t",-1);
+     int id=Integer.parseInt(fields[0]);
+     db.update("insert into services values(?,?,?) on conflict (id) do nothing",id,fields[3],Integer.parseInt(fields[4]));
+    }
+   }catch(java.io.IOException ex){throw new IllegalStateException("Cannot load service catalog",ex);}
   }
  }
  void auth(String key,String...allowed){
@@ -45,15 +47,15 @@ public class App implements CommandLineRunner {
   }
  }
  record Service(int id,String name,int price){}
- record Request(String id,Map<Integer,Integer> cart,String address,String slot,String payment,String coupon){}
- record Job(String id,String items,String address,String slot,int total,String status,String payment){}
+ record Request(String id,Map<Integer,Integer> cart,String address,String slot,String payment,String coupon,boolean noCall){}
+ record Job(String id,String items,String address,String slot,int total,String status,String payment,boolean noCall,Integer rating){}
  List<Service> catalog(){
   return db.query("select * from services order by id",(r,i)->new Service(r.getInt(1),r.getString(2),r.getInt(3)));
  }
  @GetMapping("/state")
  public Map<String,Object> state(@RequestHeader("X-Key") String key){
   auth(key,"ADMIN","CUSTOMER","PARTNER");
-  return Map.of("services",catalog(),"jobs",db.query("select * from jobs order by slot",(r,i)->new Job(r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getInt(5),r.getString(6),r.getString(7))));
+  return Map.of("services",catalog(),"jobs",db.query("select * from jobs order by slot",(r,i)->new Job(r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getInt(5),r.getString(6),r.getString(7),r.getBoolean("no_call"),(Integer)r.getObject("rating"))));
  }
  void check(boolean ok){ if(!ok)throw new ResponseStatusException(BAD_REQUEST); }
  @PostMapping("/jobs")
@@ -77,18 +79,37 @@ public class App implements CommandLineRunner {
    check("RURAL10".equals(q.coupon()));
    sum-=Math.min(200,sum/10);
   }
+  sum+=79; // Rural Company demo booking fee, not tax or a live provider quote
   if("DECLINE".equals(q.payment())){
    log.info("Test payment declined id={}",q.id());
    throw new ResponseStatusException(PAYMENT_REQUIRED);
   }
   try{
-   db.update("insert into jobs values(?,?,?,?,?,?,?,?)",q.id(),lines.toString(),q.address(),q.slot(),sum,"OPEN",q.payment(),q.slot());
+   db.update("insert into jobs(id,items,address,slot,total,status,payment,active_slot,no_call) values(?,?,?,?,?,?,?,?,?)",q.id(),lines.toString(),q.address(),q.slot(),sum,"OPEN",q.payment(),q.slot(),q.noCall());
   }catch(DuplicateKeyException e){log.warn("Booking conflict id={}",q.id());throw new ResponseStatusException(CONFLICT);}
   log.info("Booked id={} amount={} mode={}",q.id(),sum,q.payment());
   return Map.of("id",q.id(),"total",sum);
  }
  @PostMapping("/jobs/{id}/{action}")
- public void change(@RequestHeader("X-Key") String key,@PathVariable String id,@PathVariable String action){
+ public void change(@RequestHeader("X-Key") String key,@PathVariable String id,@PathVariable String action,@RequestBody(required=false) Map<String,Object> body){
+  if(action.equals("RESCHEDULE")){
+   auth(key,"CUSTOMER");
+   String slot=body==null?"":Objects.toString(body.get("slot"),"");
+   check(slot.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T(09|12|16):00"));
+   try{check(LocalDateTime.parse(slot).isAfter(LocalDateTime.now(ZoneId.of("Asia/Kolkata"))));}
+   catch(java.time.DateTimeException ex){throw new ResponseStatusException(BAD_REQUEST);}
+   try{
+    if(db.update("update jobs set slot=?,active_slot=? where id=? and status in ('OPEN','ACCEPTED')",slot,slot,id)!=1)throw new ResponseStatusException(CONFLICT);
+   }catch(DuplicateKeyException ex){throw new ResponseStatusException(CONFLICT);}
+   return;
+  }
+  if(action.equals("RATE")){
+   auth(key,"CUSTOMER");
+   Object value=body==null?null:body.get("rating");
+   check(value instanceof Integer && (Integer)value>=1 && (Integer)value<=5);
+   if(db.update("update jobs set rating=? where id=? and status='DONE' and rating is null",value,id)!=1)throw new ResponseStatusException(CONFLICT);
+   return;
+  }
   boolean cancel=action.equals("CANCELLED");
   if(cancel)auth(key,"CUSTOMER","ADMIN");else auth(key,"PARTNER");
   String from=switch(action){
@@ -97,7 +118,7 @@ public class App implements CommandLineRunner {
    case "DONE"->"STARTED";
    default->throw new ResponseStatusException(BAD_REQUEST);
   };
-  int n=db.update("update jobs set status=?,active_slot=case when ?='CANCELLED' then null else slot end,payment=case when ?='CANCELLED' and payment='TEST' then 'TEST_REFUNDED' else payment end where id=? and status=?",action,action,action,id,from);
+  int n=db.update("update jobs set status=?,active_slot=case when ?='CANCELLED' then null else slot end,payment=case when ?='CANCELLED' and payment='TEST' then 'TEST_REFUNDED' else payment end where id=? and (status=? or (?='CANCELLED' and status='ACCEPTED'))",action,action,action,id,from,action);
   log.info("role={} id={} action={} updated={}",roles.get(key),id,action,n);
   if(n!=1)throw new ResponseStatusException(CONFLICT);
  }
@@ -108,3 +129,4 @@ public class App implements CommandLineRunner {
   log.info("Price change service={} price={}",id,price);
  }
 }
+

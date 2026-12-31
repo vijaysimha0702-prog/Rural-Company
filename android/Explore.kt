@@ -131,10 +131,10 @@ class Explore(val a:Main){
    inner.box(false,if(dark)114 else 148){
     if(dark){
      background=shape(gold,14);clipToOutline=true;pad(1)
-     pic("service"+id,-1,79,12)
+     pic(serviceImage(id),-1,79,12)
      txt(when(id){2->"Deep clean";1->"AC service";9->"Haircut";11->"Painting";else->item.getString("name")},13,navy,true).apply{gravity=Gravity.CENTER;layoutParams.width=-1;pad(2,6)}
     }else{
-     pic("service"+id,-1,119,15);gap(8)
+     pic(serviceImage(id),-1,119,15);gap(8)
      txt(item.getString("name"),15,navy,true);gap(4)
      txt("₹"+item.getInt("price")+"   ·   "+duration(id),13,muted)
     }
@@ -143,7 +143,7 @@ class Explore(val a:Main){
   }
   place(strip)
  }
- fun duration(id:Int)=listOf(60,45,30,30,45,60,60,30,30,60,45,30,50,60,75,45,180,60,60,45).getOrNull(id-1)?.let{"$it min"}?:"Visit"
+ fun duration(id:Int)=spec(id)?.minutes?.let{"$it min"}?:"Visit"
  fun home(page:LinearLayout)=with(page){
   header();hero();rail(listOf(2,1,9,11),true)
   box{
@@ -181,16 +181,17 @@ class Explore(val a:Main){
   val id=s.getInt("id");val name=s.getString("name")
   box(true){
    pad(0,12)
-   pic("service$id",78,78,14);gap(12)
+   pic(serviceImage(id),78,78,14);gap(12)
    box(false,0,1f){
     txt(name,16,navy,true);gap(5)
     txt("₹"+s.getInt("price")+"   ·   "+duration(id),14,muted)
     gap(5);txt("View details",13,teal,true)
    }
    val n=a.cart[id]?:0
-   txt(if(n==0)"+ Add" else "$n added",14,teal,true).apply{
+   val options=services.count{spec(it.getInt("id"))?.parent==id}
+   txt(if(options>1) "$options options" else if(n==0)"+ Add" else "$n added",14,teal,true).apply{
     background=shape(Color.rgb(227,246,242),12);pad(12,12)
-    tap{if(n==0){a.cart[id]=1;a.render()}else open(id)}
+    tap{if(options>1||n>0)open(id)else{a.cart[id]=1;a.render()}}
    }
    tap{open(id)}
   }
@@ -212,6 +213,7 @@ class Explore(val a:Main){
     val id=s.getInt("id")
     if(saved&&!isSaved(id))continue
     if(!saved&&category!=null&&id !in category.services)continue
+    if(!saved&&term.isBlank()&&spec(id)?.parent!=id)continue
     if(matchesService(id,s.getString("name"),term))results.serviceRow(s)
    }
    if(results.childCount==0){
@@ -230,13 +232,15 @@ class Explore(val a:Main){
  fun detail(page:LinearLayout)=with(page){
   val id=current;val s=services.first{it.getInt("id")==id}
   pad(16,12);top("Service details")
-  pic("service$id",-1,224,20);gap(18)
+  pic(serviceImage(id),-1,224,20);gap(18)
   titleRow(s.getString("name"),if(isSaved(id))"Saved ✓" else "♡  Save"){
    prefs.edit().putBoolean("save$id",!isSaved(id)).apply();a.render()
   }
   txt("₹"+s.getInt("price")+"   ·   About "+duration(id),17,teal,true)
   gap(18);txt("What’s included",17,navy,true);gap(6)
-  txt(descriptions.getOrNull(id-1).orEmpty(),15,muted).setLineSpacing(dp(3).toFloat(),1f)
+  txt(spec(id)?.scope.orEmpty(),15,muted).setLineSpacing(dp(3).toFloat(),1f)
+  gap(8);txt("Not included",15,navy,true);txt(spec(id)?.excludes.orEmpty(),14,muted)
+  gap(6);txt(if(spec(id)?.source=="Rural demo")"Rural Company test rate" else "Reference-based test rate · not a live quote",12,muted)
   gap(20)
   val n=a.cart[id]?:0
   box(true){
@@ -248,6 +252,30 @@ class Explore(val a:Main){
   gap(16)
   if(n==0)action("Add to cart   ·   ₹"+s.getInt("price")){a.cart[id]=1;a.render()}
   else txt("In cart   ·   ₹"+n*s.getInt("price"),16,teal,true)
+  val family=spec(id)?.parent?:id
+  val alternatives=services.filter{spec(it.getInt("id"))?.parent==family&&it.getInt("id")!=id}
+  if(alternatives.isNotEmpty()){
+   gap(18);txt("Choose another option",18,navy,true)
+   for(option in alternatives){
+    val oid=option.getInt("id")
+    val count=a.cart[oid]?:0
+    box(true){
+     pad(0,9)
+     box(false,0,1f){
+      txt(option.getString("name"),15,navy,true)
+      txt("₹"+option.getInt("price")+"  ·  "+duration(oid),13,muted)
+      if(family==1){
+       val units=spec(oid)?.name?.substringAfter("· ")?.substringBefore(" ")?.toIntOrNull()?:1
+       val saving=units*(services.firstOrNull{it.getInt("id")==1}?.getInt("price")?:625)-option.getInt("price")
+       if(saving>0)txt("Save ₹"+saving+" vs individual cleaning",12,teal,true)
+      }
+      tap{current=oid;a.render()}
+     }
+     if(count==0)txt("+ Add",14,teal,true).apply{background=shape(soft);pad(12);tap{a.cart[oid]=1;a.render()}}
+     else{iconText("−"){a.cart[oid]=count-1;a.render()};txt(" $count ",14,navy,true);if(count<9)iconText("+"){a.cart[oid]=count+1;a.render()}}
+    }
+   }
+  }
   gap(20);txt("When can I schedule?",15,navy,true);gap(5)
   txt("Pick a time in the next 14 days at checkout. This is a test booking.",14,muted)
   gap(16);txt("Before your visit",15,navy,true);gap(5)
@@ -272,7 +300,7 @@ class Explore(val a:Main){
    }
   }
   if(a.verified)action("End test session"){a.verified=false;a.coupon="";a.cart.clear();a.address="";go("Home")}
-  gap(24);txt("Rural Company   ·   1.2.3 test",13,muted)
+  gap(24);txt("Rural Company   ·   1.3.0 test",13,muted)
  }
  fun bottom(root:LinearLayout,total:Int)=with(root){
   val count=a.cart.values.sum()
@@ -296,3 +324,4 @@ class Explore(val a:Main){
   }
  }
 }
+

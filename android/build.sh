@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+python3 tests/catalog.py
 mkdir -p out/kt out/res/drawable
 package_prefix=${RC_PACKAGE_PREFIX:-com.ruralcompany.preview}
 [[ "$package_prefix" =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ ]] || { echo "Invalid package prefix" >&2; exit 1; }
@@ -34,7 +35,7 @@ for role in app partner; do
  name="RuralCompany";label="Rural Company $build_label";provider="<provider android:name=\"rc.Store\" android:authorities=\"$package_prefix.app.demo\" android:exported=\"true\"/>"
  if [ "$role" = partner ];then name=RuralPartner;label="Rural Partner $build_label";provider="";fi
  cat >AndroidManifest.xml <<XML
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$package_prefix.$role" android:versionCode="7" android:versionName="1.2.3-test">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$package_prefix.$role" android:versionCode="8" android:versionName="1.3.0-test">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
@@ -53,3 +54,4 @@ XML
  "$bt/apksigner" verify --verbose --print-certs "$name.apk"
  "$bt/aapt" dump badging "$name.apk" | sed -n '1p'
 done
+

@@ -8,20 +8,22 @@ def call(path,role='CUSTOMER',data=None,expected=200):
  return json.loads(body) if body else {}
 def run():
  slot=(datetime.date.today()+datetime.timedelta(days=10)).isoformat()+'T09:00'
- q=dict(id=str(uuid.uuid4()),address='Demo Village 1',cart={'1':2,'3':1},slot=slot,payment='TEST')
+ q=dict(id=str(uuid.uuid4()),address='Demo Village 1',cart={'1':2,'3':1},slot=slot,payment='TEST',noCall=True)
  call('state','INVALID',expected=403)
  call('price/1/500','PARTNER',{},403)
  call('price/1/500','ADMIN',{})
+ catalog=call('state')['services']
+ assert len(catalog)==135 and next(x for x in catalog if x['id']==101)['price']==1150
  call('jobs',data=dict(q,payment='DECLINE'),expected=402)
  call('jobs',data=dict(q,cart={'1':-1}),expected=400)
- assert call('jobs',data=q)['total']==1149
+ assert call('jobs',data=q)['total']==1228
  call('jobs',data=q,expected=409)
  call('jobs',data=dict(q,id=str(uuid.uuid4())),expected=409)
  call('jobs/'+q['id']+'/CANCELLED',data={})
  assert call('state')['jobs'][0]['payment']=='TEST_REFUNDED'
  q['id']=str(uuid.uuid4())
  call('jobs',data=dict(q,coupon='INVALID'),expected=400)
- assert call('jobs',data=dict(q,coupon='RURAL10'))['total']==1035
+ assert call('jobs',data=dict(q,coupon='RURAL10'))['total']==1114
  path='jobs/'+q['id']+'/'
  call(path+'ACCEPTED','CUSTOMER',{},403)
  call(path+'DONE','PARTNER',{},409)
@@ -31,8 +33,15 @@ def run():
    assert err.args[0][1]==409
    return False
  with concurrent.futures.ThreadPoolExecutor(8) as pool: assert sum(pool.map(accept,range(8)))==1
+ new_slot=(datetime.date.today()+datetime.timedelta(days=11)).isoformat()+'T12:00'
+ call(path+'RESCHEDULE','CUSTOMER',{'slot':new_slot})
+ assert any(j['id']==q['id'] and j['slot']==new_slot and j['noCall'] for j in call('state')['jobs'])
  call(path+'STARTED','PARTNER',{})
  call(path+'DONE','PARTNER',{})
+ call(path+'RATE','CUSTOMER',{'rating':5})
+ call(path+'RATE','CUSTOMER',{'rating':1},409)
+ assert any(j['id']==q['id'] and j['rating']==5 for j in call('state')['jobs'])
  assert any(j['status']=='DONE' for j in call('state','ADMIN')['jobs'])
  print('PASS roles, pricing, payment decline/refund, quantities, duplicate/slot conflict, cancel, 8-way acceptance race, completion')
 if __name__=='__main__':run()
+
