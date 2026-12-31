@@ -1,0 +1,4 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+<background android:drawable="@color/rc_icon_partner"/>
+<foreground android:drawable="@drawable/rc_logo_partner"/>
+</adaptive-icon>

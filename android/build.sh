@@ -50,13 +50,6 @@ mkdir -p res/values
 printf '<resources><string name="release_database_url" translatable="false">%s</string></resources>\n' "$database_url" >res/values/update.xml
 printf '%s\n' "$version_code" >version-code.txt
 printf '%s\n' "$version_name" >version-name.txt
-cat >res/drawable/icon.xml <<'XML'
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="96dp" android:height="96dp" android:viewportWidth="96" android:viewportHeight="96">
-<path android:fillColor="#062F3E" android:pathData="M0,0H96V96H0Z"/>
-<path android:fillColor="#ffffff" android:pathData="M14,46L48,17L82,46L76,53L48,29L20,53Z M26,52L48,34L70,52V76H55V56H41V76H26Z"/>
-<path android:fillColor="#FFC268" android:pathData="M65,18H76V29H65Z"/>
-</vector>
-XML
 for role in app partner; do
  name="RuralCompany";label="Rural Company $build_label";provider="<provider android:name=\"rc.Store\" android:authorities=\"$package_prefix.app.demo\" android:exported=\"true\"/>"
  if [ "$role" = partner ];then name=RuralPartner;label="Rural Partner $build_label";provider="";fi
@@ -69,7 +62,7 @@ for role in app partner; do
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
 <queries><package android:name="$package_prefix.app"/><package android:name="$package_prefix.partner"/></queries>
-<application android:label="$label" android:icon="@drawable/icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+<application android:label="$label" android:icon="@mipmap/ic_launcher_$role" android:roundIcon="@mipmap/ic_launcher_$role" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
 $provider
 <provider android:name="rc.UpdateFileProvider" android:authorities="$package_prefix.$role.updates" android:exported="false" android:grantUriPermissions="true"/>
 <activity android:name="rc.Main" android:exported="true" android:windowSoftInputMode="adjustResize">
@@ -88,6 +81,8 @@ XML
    [[ "$actual" == "$RC_SIGNER_SHA256" ]] || { echo "Signing fingerprint mismatch"; exit 1; }
  fi
  "$bt/aapt" dump badging "$name.apk" | sed -n '1p'
+ # Check the role-specific launcher resource is in the signed APK.
+ "$bt/aapt" dump resources "$name.apk" | grep -F "mipmap/ic_launcher_$role" >/dev/null
 done
 
 
