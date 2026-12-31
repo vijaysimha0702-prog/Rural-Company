@@ -209,6 +209,26 @@ find('₹89')
 screenshot('electrician-cart')
 print('PASS electrician repair menu, grouped service, variant picker, quantity and grouped cart')
 
+# Check both new trade menus and the actual cart variants.
+for trade,task,option,amount in [('Plumber','Tap repair','standard tap fault repair',129),('Carpenter','Door service','basic wooden door adjustment',99)]:
+ adb('shell','am','force-stop',f'{package_prefix}.app')
+ adb('shell','am','start','-W','-n',f'{package_prefix}.app/rc.Main')
+ find('Categories')
+ click('Repairs',scroll=True)
+ find('Home repairs')
+ click(trade)
+ find('Find your job')
+ click(task,scroll=True)
+ find('₹'+str(amount))
+ click('Add '+option,scroll=True)
+ find('Done · 1 selected · ₹'+str(amount))
+ click('Done')
+ click('View cart')
+ find(option,scroll=True)
+ screenshot(trade.lower()+'-cart')
+print('PASS plumbing and carpentry grouped service variants and cart selection')
+
+
 # Exercise the live updater on a new foreground customer session.
 adb("shell","am","force-stop",f"{package_prefix}.app")
 adb("shell","am","start","-W","-n",f"{package_prefix}.app/rc.Main")

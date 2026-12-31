@@ -38,7 +38,11 @@ for line in Path("src/main/resources/catalog.tsv").read_text().splitlines():
     services[cols[0]]={"id":int(cols[0]),"name":cols[3],"price":int(cols[4])}
 r=requests.get(base+"/services.json",headers=headers,timeout=25)
 r.raise_for_status()
-if r.json() is None:
-    r=requests.put(base+"/services.json",headers=headers,json=services,timeout=25)
+existing=r.json() or {}
+if not isinstance(existing,dict):
+    raise SystemExit("Unexpected catalogue structure")
+missing={key: value for key,value in services.items() if key not in existing}
+if missing:
+    r=requests.patch(base+"/services.json",headers=headers,json=missing,timeout=25)
     r.raise_for_status()
-print("Firebase booking rules verified and catalogue seeded",len(services))
+print("Firebase booking rules verified; missing catalogue entries added",len(missing))

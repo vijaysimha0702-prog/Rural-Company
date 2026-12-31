@@ -13,7 +13,7 @@ def run():
  call('price/1/500','PARTNER',{},403)
  call('price/1/500','ADMIN',{})
  catalog=call('state')['services']
- assert len(catalog)==161 and next(x for x in catalog if x['id']==101)['price']==1150
+ assert len(catalog)==192 and next(x for x in catalog if x['id']==101)['price']==1150
  call('jobs',data=dict(q,payment='DECLINE'),expected=402)
  call('jobs',data=dict(q,cart={'1':-1}),expected=400)
  call('jobs',data=dict(q,latitude=12.0),expected=400)

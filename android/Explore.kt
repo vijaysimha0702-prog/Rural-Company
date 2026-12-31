@@ -24,6 +24,9 @@ class Explore(val a:Main){
  var current=1
  var electricalSection=0
  var electricalPrevious="Home"
+ var repairFamily=4
+ var repairSection=0
+ var repairPrevious="Home"
  var previous="Home"
  var cartPrevious="Home"
  var term=""
@@ -88,6 +91,14 @@ class Explore(val a:Main){
    if(id==3)electricalSection=0
    go("Electrical")
    if(id!=3)electricalTasks.flatMap{it.second}.firstOrNull{id in it.second}?.let{electricalSheet(it.first,it.second)}
+  }else if(spec(id)?.parent in listOf(4,8)){
+   if(a.tab!="RepairTrade")repairPrevious=a.tab
+   repairFamily=spec(id)!!.parent
+   val tasks=repairTasks(repairFamily)
+   repairSection=tasks.indexOfFirst{(_,groups)->groups.any{id in it.second}}.coerceAtLeast(0)
+   if(id==repairFamily)repairSection=0
+   go("RepairTrade")
+   if(id!=repairFamily)tasks.flatMap{it.second}.firstOrNull{id in it.second}?.let{electricalSheet(it.first,it.second)}
   }else if(isAc(id)){
    acPrevious=a.tab
    if(id==1)go("Ac")
@@ -98,6 +109,7 @@ class Explore(val a:Main){
   when(a.tab){
    "Detail"->go(previous)
    "Electrical"->go(electricalPrevious)
+   "RepairTrade"->go(repairPrevious)
    "Ac"->go(acPrevious)
    "AcOptions"->go(acOptionsBack)
    "Cart"->go(cartPrevious.takeIf{it !in listOf("Cart","Checkout","Confirmation")}?: "Home")
@@ -220,7 +232,7 @@ class Explore(val a:Main){
  }
  fun isSaved(id:Int)=prefs.getBoolean("save$id",false)
  fun LinearLayout.serviceRow(s:JSONObject){
-  val id=s.getInt("id");val name=when(id){1->"AC service & repair";3->"Electrician";else->s.getString("name")}
+  val id=s.getInt("id");val name=when(id){1->"AC service & repair";3->"Electrician";4->"Plumber";8->"Carpenter";else->s.getString("name")}
   box(true){
    background=card(white,15);pad(10,12)
    pic(serviceImage(id),70,70,12);gap(10)
@@ -471,6 +483,51 @@ class Explore(val a:Main){
   dialog.setContentView(body);dialog.show()
   dialog.window?.apply{setBackgroundDrawableResource(android.R.color.transparent);setLayout(-1,-2);setGravity(Gravity.BOTTOM)}
  }
+ fun repairTasks(family:Int)=if(family==4)listOf(
+  "Taps & mixers" to listOf("Tap repair" to listOf(226,227),"Tap fitting" to listOf(228,119),"Tap accessories" to listOf(229)),
+  "Toilets" to listOf("Hand spray and seat" to listOf(230,231),"Flush tank service" to listOf(232,233,121),"New toilet assessment" to listOf(125)),
+  "Showers" to listOf("Shower fitting" to listOf(122,234,235),"Shower repair" to listOf(236)),
+  "Bathroom fittings" to listOf("Wall fittings" to listOf(237,238)),
+  "Basins & sinks" to listOf("Basin drainage" to listOf(239,120),"Basin installation" to listOf(240)),
+  "Drains & leaks" to listOf("Drain cover" to listOf(241),"Leak assessment" to listOf(124)),
+  "Appliance connections" to listOf("Inlet connection" to listOf(242)),
+  "Tanks & motors" to listOf("Tank service" to listOf(123,243)),
+  "Consultation" to listOf("Plumbing inspection" to listOf(4))
+ ) else listOf(
+  "Doors" to listOf("Door service" to listOf(244,245),"Door hinges" to listOf(126)),
+  "Cupboards & drawers" to listOf("Cupboard service" to listOf(248,130),"Drawer service" to listOf(249,250)),
+  "Wall décor & mirrors" to listOf("Mounting" to listOf(251,252,253,131)),
+  "Locks & latches" to listOf("Lock and latch service" to listOf(246,247,127)),
+  "Curtains & windows" to listOf("Curtain rod mounting" to listOf(128)),
+  "Furniture repair" to listOf("Furniture fittings" to listOf(254,255,256)),
+  "Furniture assembly" to listOf("Flat-pack assembly" to listOf(129)),
+  "Consultation" to listOf("Carpentry inspection" to listOf(8))
+ )
+ fun repairPage(page:LinearLayout)=with(page){
+  pad(16,12);top(if(repairFamily==4)"Plumber" else "Carpenter")
+  box{background=shape(navy,20);pad(16,18);txt(if(repairFamily==4)"Plumbing for every room" else "Repairs and fitting for your home",23,white,true);gap(8);txt("Pick the exact task and review the labour price.",14,gold);gap(6);txt("Test rates · parts and additional work quoted separately",13,white)}
+  gap(18);titleRow("Find your job")
+  val tasks=repairTasks(repairFamily)
+  tasks.chunked(3).forEachIndexed{r,items->box(true){
+   items.forEachIndexed{c,entry->
+    val i=r*3+c
+    box(false,0,1f){pad(4,5);txt(entry.first,14,if(i==repairSection)white else navy,true).apply{background=shape(if(i==repairSection)teal else soft,12);gravity=Gravity.CENTER;layoutParams.width=-1;minHeight=dp(62);pad(4,5);tap{repairSection=i;a.render()}}}
+   }
+  }}
+  gap(18);titleRow(tasks[repairSection].first)
+  for((name,ids) in tasks[repairSection].second){
+   val available=ids.filter{service(it)!=null};if(available.isEmpty())continue
+   val count=available.sumOf{a.cart[it]?:0}
+   box{pad(12,14);background=card(white,16)
+    box(true){pic(serviceImage(available.first()),54,54,10);gap(9)
+     box(false,0,1f){txt(name,18,navy,true).apply{tap{electricalSheet(name,available)}};gap(6);txt((if(available.size>1)"From " else "")+"₹"+available.minOf{price(it)}+" · "+available.size+" option"+(if(available.size==1)"" else "s"),14,muted)}
+     txt(if(count>0)"$count selected" else "Choose",15,teal,true).apply{background=shape(mint,10);pad(10,12);tap{electricalSheet(name,available)}}
+    }
+    gap(10);txt("See service details",14,teal,true).apply{tap{electricalSheet(name,available)}}
+   };gap(10)
+  }
+  gap(20)
+ }
  fun electricalPage(page:LinearLayout)=with(page){
   pad(16,12);top("Electrician")
   box{background=shape(navy,20);pad(16,18);txt("Electrical care for your home",23,white,true);gap(8);txt("Choose the job and exact option before booking.",14,gold);gap(6);txt("Demo rates · materials quoted separately",13,white)}
@@ -515,7 +572,7 @@ class Explore(val a:Main){
     ids.filter{service(it)!=null}.forEach{id->
      val info=spec(id)!!
      box{background=card(white,14);pad(12,12)
-      box(true){pic(serviceImage(id),60,60,10);gap(10);box(false,0,1f){txt(info.name,17,navy,true);gap(7);txt("₹"+price(id)+" · "+duration(id),15,teal,true)}};gap(6);txt(info.scope,14,muted)
+      box(true){pic(serviceImage(id),60,60,10);gap(10);box(false,0,1f){txt(info.name,17,navy,true);gap(7);txt("₹"+price(id)+" · "+duration(id),15,teal,true)}};gap(6);txt(info.scope,14,muted);gap(5);txt("Not included: "+info.excludes,13,muted)
       gap(8);box(true){
        val n=a.cart[id]?:0
        if(n>0){iconText("−"){if(n==1)a.cart.remove(id) else a.cart[id]=n-1;refresh()};gap(12);txt("$n",17,navy,true);gap(12)}
@@ -641,7 +698,7 @@ class Explore(val a:Main){
    background=card(white,0);elevation=dp(3).toFloat();pad(4,5)
    val tabs=listOf("Home","Services","Jobs","Cart","Account")
    tabs.forEachIndexed{i,t->
-    val active=a.tab==t||(t=="Services"&&a.tab in listOf("Search","Detail","Ac","AcOptions","Electrical"))
+    val active=a.tab==t||(t=="Services"&&a.tab in listOf("Search","Detail","Ac","AcOptions","Electrical","RepairTrade"))
     val color=if(active)teal else muted
     box(false,0,1f){
      gravity=Gravity.CENTER;pad(0,7)

@@ -556,6 +556,7 @@ class Main:Activity(){
     "Ac"->explore.acPage(page)
     "AcOptions"->explore.acOptionPage(page)
     "Electrical"->explore.electricalPage(page)
+    "RepairTrade"->explore.repairPage(page)
     "Account"->explore.account(page)
     else->explore.browse(page)
    }
@@ -687,7 +688,7 @@ class Main:Activity(){
      val cards=panel()
       val grouped=list.filter{(cart[it.getInt("id")]?:0)>0}.groupBy{spec(it.getInt("id"))?.parent?:it.getInt("id")}
       grouped.forEach{(family,items)->
-       cards.label(if(family==3)"Electrician" else spec(family)?.name?: "Services",19,true)
+       cards.label(if(family==3)"Electrician" else if(family==4)"Plumber" else if(family==8)"Carpenter" else spec(family)?.name?: "Services",19,true)
        items.forEach{s->
        val id=s.getInt("id");val n=cart[id]?:0
        if(n>0){
@@ -714,7 +715,7 @@ class Main:Activity(){
       val due=total-discount+DEMO_FEE
       panel(box=true).apply{
        label("Payment summary",18,true)
-       grouped.forEach{(family,items)->label((if(family==3)"Electrician" else spec(family)?.name?:"Services")+"    ₹"+items.sumOf{(cart[it.getInt("id")]?:0)*it.getInt("price")})}
+       grouped.forEach{(family,items)->label((if(family==3)"Electrician" else if(family==4)"Plumber" else if(family==8)"Carpenter" else spec(family)?.name?:"Services")+"    ₹"+items.sumOf{(cart[it.getInt("id")]?:0)*it.getInt("price")})}
        panel(true).apply{label("Services",14,false,true);label("₹"+total,15,true).layoutParams.width=-2}
        panel(true).apply{label("Demo booking fee",14,false,true);label("₹"+DEMO_FEE,15,true).layoutParams.width=-2}
        if(discount>0)panel(true).apply{label("RURAL10 discount",14,false,true);label("−₹"+discount,15,true).apply{layoutParams.width=-2;setTextColor(green)}}

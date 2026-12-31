@@ -159,3 +159,34 @@
 223	3	2	EV charging point assessment	299	45	Assess electrical capacity and provide a quote.	Materials and additional work; quote before proceeding	Rural demo
 224	3	2	Socket replacement	99	20	Fit one regular socket.	Materials and additional work; quote before proceeding	Rural demo
 225	3	2	Switch and socket bundle	149	30	Replace one switch and one regular socket.	Materials and additional work; quote before proceeding	Rural demo
+226	4	2	Standard tap fault repair	129	30	Check and repair one accessible standard tap if feasible.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+227	4	2	Mixer tap fault inspection	249	30	Check a mixer tap for leakage or flow faults.	Materials, major repairs and additional work; quote separately	Rural demo
+228	4	2	Standard tap fitting	129	30	Fit one compatible customer-supplied tap to an existing connection.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+229	4	2	Tap aerator fitting	49	15	Fit one compatible aerator to an existing tap.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+230	4	2	Toilet hand spray fitting	199	30	Fit or replace one compatible hand spray at an existing outlet.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+231	4	2	Toilet seat fitting	149	30	Mount one compatible toilet seat.	Materials, major repairs and additional work; quote separately	Bengaluru reference
+232	4	2	External cistern replacement	449	60	Replace one accessible customer-supplied external flush tank.	Materials, major repairs and additional work; quote separately	Bengaluru reference
+233	4	2	External cistern fault repair	199	30	Inspect and address one accessible flush tank fault.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+234	4	2	Shower mixer fitting	389	60	Fit one compatible shower mixer at prepared connections.	Materials, major repairs and additional work; quote separately	Bengaluru reference
+235	4	2	Shower filter fitting	129	30	Fit one customer-supplied compatible shower filter.	Materials, major repairs and additional work; quote separately	Bengaluru reference
+236	4	2	Shower head fault repair	99	30	Check and address an accessible shower head fault.	Materials, major repairs and additional work; quote separately	Bengaluru reference
+237	4	2	Soap holder fitting	99	30	Mount one customer-supplied soap holder.	Materials, major repairs and additional work; quote separately	Bengaluru reference
+238	4	2	Towel holder fitting	99	30	Mount one simple towel holder on a suitable wall.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+239	4	2	Basin drain clearing	199	30	Clear one accessible washbasin drain.	Materials, major repairs and additional work; quote separately	Bengaluru reference
+240	4	2	Basin fitting	479	60	Fit a compatible customer-supplied washbasin at prepared connections.	Materials, major repairs and additional work; quote separately	Bengaluru reference
+241	4	2	Drain cover fitting	149	20	Fit one compatible drain cover.	Materials, major repairs and additional work; quote separately	Bengaluru reference
+242	4	2	Washing machine inlet connection	199	30	Connect an existing inlet to a compatible machine.	Materials, major repairs and additional work; quote separately	Rural demo
+243	4	2	Water tank float valve inspection	249	30	Assess one accessible tank float valve and quote repair.	Materials, major repairs and additional work; quote separately	Rural demo
+244	8	2	Basic wooden door adjustment	99	30	Inspect and adjust one accessible wooden door.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+245	8	2	Replacement wooden door fitting	999	150	Fit a compatible customer-supplied door to a prepared frame.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+246	8	2	Door latch adjustment	99	20	Inspect and adjust one accessible mechanical latch.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+247	8	2	Basic door lock replacement	129	30	Fit one compatible customer-supplied lock at a prepared opening.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+248	8	2	Cupboard hinge adjustment	89	30	Adjust one accessible cupboard hinge.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+249	8	2	Drawer runner adjustment	89	30	Inspect and adjust one accessible drawer runner.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+250	8	2	Cupboard lock fitting	49	20	Fit one compatible cupboard lock at a prepared opening.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+251	8	2	Small wall decoration mounting	79	20	Mount one lightweight customer-supplied decoration on a suitable wall.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+252	8	2	Mirror mounting	149	30	Mount one compatible customer-supplied mirror on a suitable surface.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+253	8	2	Ceiling fastener fitting	99	20	Assess and fit one simple fastener in a suitable safe location.	Materials, major repairs and additional work; quote separately	Bengaluru reference
+254	8	2	Wooden bed adjustment	199	40	Tighten or adjust accessible bed fittings.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+255	8	2	Furniture floor protector fitting	49	15	Fit one compatible customer-supplied furniture protector.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
+256	8	2	Furniture castor fitting	119	15	Fit one compatible customer-supplied castor.	Materials, major repairs and additional work; quote separately	Bengaluru reference

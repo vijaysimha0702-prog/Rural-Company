@@ -29,7 +29,7 @@ fun main(){
  check(rc.matchesService(5,"Water pump inspection","borewell"))
  check(!rc.matchesService(5,"Water pump inspection","salon"))
  println("PASS category mapping and search")
- check(rc.catalog.size==161)
+ check(rc.catalog.size==192)
  check(rc.catalog.map{it.id}.distinct().size==rc.catalog.size)
  check(rc.catalog.all{rc.spec(it.parent)!=null&&it.price>0})
  check(rc.catalog.filter{it.parent==1}.map{it.price}==listOf(625,1150,1575,1900,2375,2850,3325,3800,4275))
