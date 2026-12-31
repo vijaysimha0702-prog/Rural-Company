@@ -152,7 +152,11 @@ screenshot('electrician-cart')
 print('PASS electrician repair menu, grouped service, variant picker, quantity and grouped cart')
 
 # Update menu must be reachable from the customer account.
-click("Account")
+adb("shell","am","force-stop",f"{package_prefix}.app")
+adb("shell","am","start","-W","-n",f"{package_prefix}.app/rc.Main")
+find("Categories")
+exact_button("Account")
+find("My account")
 find("Check for updates",scroll=True)
 if ".test." in package_prefix:
  click("Check for updates",scroll=True)

@@ -4,7 +4,7 @@
 
 ## Firebase one-time setup
 
-Create a separate Firebase project named Rural Company (Spark/free plan is sufficient for small release metadata; select your desired region). Enable Realtime Database, **locked mode**, then publish the rules in `docs/firebase-release-rules.json`. Only release metadata is publicly readable; client writes are forbidden. The APK bytes stay in public GitHub releases. No customer data belongs in this database.
+The separate Rural Company Firebase project `rural-company-78e5c` was created on Spark (free) plan. Singapore Realtime Database was enabled and `docs/firebase-release-rules.json` published. Database URL: `https://rural-company-78e5c-default-rtdb.asia-southeast1.firebasedatabase.app`. Only release metadata is publicly readable; client writes are forbidden. The APK bytes stay in public GitHub releases. No customer data belongs in this database.
 
 In GitHub repository Settings → Secrets and variables → Actions, configure:
 
@@ -33,4 +33,4 @@ After both emulator tests pass, the workflow publishes a permanent signed releas
 
 Customer: Account → Check for updates. Partner: Check for updates in footer. The app checks Firebase, downloads a newer compatible APK, validates checksum, package, version and signature, then invokes Android's installer. First installation permission and final installation always require the user's consent. No silent installation is attempted. Offline, missing metadata, corruption, downgrade and signing mismatch do not install an APK.
 
-**Not yet connected:** until the Firebase project and GitHub signing secrets are configured, no permanent APK is generated and no Firebase record is written.
+**Firebase created; signing and publishing credentials required:** until the GitHub signing and publishing secrets are configured, no permanent APK is generated and no Firebase record is written.

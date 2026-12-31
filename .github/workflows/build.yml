@@ -49,7 +49,7 @@ jobs:
           RC_SIGNING_KEY_B64: ${{ secrets.RC_SIGNING_KEY_B64 }}
           RC_SIGNING_PASSWORD: ${{ secrets.RC_SIGNING_PASSWORD }}
           RC_SIGNER_SHA256: ${{ vars.RC_SIGNER_SHA256 }}
-          RC_FIREBASE_DATABASE_URL: ${{ vars.RC_FIREBASE_DATABASE_URL }}
+          RC_FIREBASE_DATABASE_URL: ${{ vars.RC_FIREBASE_DATABASE_URL || 'https://rural-company-78e5c-default-rtdb.asia-southeast1.firebasedatabase.app' }}
           FIREBASE_RELEASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_RELEASE_SERVICE_ACCOUNT }}
         run: |
           echo "RC_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_ENV"
@@ -64,7 +64,7 @@ jobs:
           RC_SIGNING_KEY_B64: ${{ secrets.RC_SIGNING_KEY_B64 }}
           RC_SIGNING_PASSWORD: ${{ secrets.RC_SIGNING_PASSWORD }}
           RC_SIGNER_SHA256: ${{ vars.RC_SIGNER_SHA256 }}
-          RC_FIREBASE_DATABASE_URL: ${{ vars.RC_FIREBASE_DATABASE_URL }}
+          RC_FIREBASE_DATABASE_URL: ${{ vars.RC_FIREBASE_DATABASE_URL || 'https://rural-company-78e5c-default-rtdb.asia-southeast1.firebasedatabase.app' }}
         run: bash android/build.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -85,7 +85,7 @@ jobs:
         api: [30, 35]
     env:
       ANDROID_TEST_API: ${{ matrix.api }}
-      RC_FIREBASE_DATABASE_URL: ${{ vars.RC_FIREBASE_DATABASE_URL }}
+      RC_FIREBASE_DATABASE_URL: ${{ vars.RC_FIREBASE_DATABASE_URL || 'https://rural-company-78e5c-default-rtdb.asia-southeast1.firebasedatabase.app' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -133,7 +133,7 @@ jobs:
       - name: Record stable release in Firebase
         if: env.RELEASE_TAG != ''
         env:
-          RC_FIREBASE_DATABASE_URL: ${{ vars.RC_FIREBASE_DATABASE_URL }}
+          RC_FIREBASE_DATABASE_URL: ${{ vars.RC_FIREBASE_DATABASE_URL || 'https://rural-company-78e5c-default-rtdb.asia-southeast1.firebasedatabase.app' }}
           FIREBASE_RELEASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_RELEASE_SERVICE_ACCOUNT }}
         run: |
           python3 -m pip install --quiet google-auth requests
