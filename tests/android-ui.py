@@ -3,14 +3,24 @@ package_prefix=os.environ.get('RC_PACKAGE_PREFIX','com.ruralcompany.preview')
 def adb(*args):
  return subprocess.check_output(['adb',*args])
 def find(text, scroll=False):
- for attempt in range(5 if scroll else 4):
+ for attempt in range(8 if scroll else 6):
   time.sleep(1)
   adb('shell','uiautomator','dump','/sdcard/s.xml')
   root=ET.fromstring(adb('exec-out','cat','/sdcard/s.xml'))
-  for e in root.iter('node'):
+  nodes=list(root.iter('node'))
+  # A cold emulator can show Pixel Launcher's ANR over the foreground app.
+  # Dismiss only this unrelated system dialog; never dismiss Rural Company errors.
+  if any("pixel launcher isn't responding" in e.get('text','').casefold() for e in nodes):
+   close=next((e for e in nodes if e.get('text','').casefold()=='close app'),None)
+   if close is not None:
+    x,y,u,v=map(int,re.findall(r'\d+',close.get('bounds')))
+    adb('shell','input','tap',str((x+u)//2),str((y+v)//2))
+    print('Dismissed unrelated Pixel Launcher ANR')
+    continue
+  for e in nodes:
    if text.casefold() in e.get('text','').casefold() or text.casefold() in e.get('content-desc','').casefold():
     return [int(i) for i in re.findall(r'\d+',e.get('bounds'))]
-  if scroll and attempt<4: adb("shell","input","swipe","540","1550","540","650","450")
+  if scroll and attempt<7: adb("shell","input","swipe","540","1550","540","650","450")
  screenshot('failure')
  raise AssertionError(text)
 def click(text, scroll=False):
