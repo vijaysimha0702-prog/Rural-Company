@@ -532,6 +532,7 @@ class Explore(val a:Main){
  }
  fun account(page:LinearLayout)=with(page){
   pad(16,12);top("My account")
+  action("Sign in / Register / Profile"){a.accountAuth.open()};gap(12)
   txt(if(a.url.isEmpty())"On-device demo" else "Test server",22,teal,true);gap(6)
   txt("Use sample details only. No real payments or home visits.",15,muted);gap(20)
   for((label,route) in listOf("Service area" to "Area","My bookings" to "Jobs","Saved services" to "Saved","Connection settings" to "Connect")){
@@ -566,4 +567,5 @@ class Explore(val a:Main){
   }
  }
 }
+
 

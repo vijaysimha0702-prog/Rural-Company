@@ -22,7 +22,7 @@ for i in org/jetbrains/kotlin/{kotlin-compiler-embeddable,kotlin-stdlib,kotlin-s
  test -s "$kt/$n.jar" || curl -fsSL --retry 2 "https://repo.maven.apache.org/maven2/$i/$n-$v.jar" -o "$kt/$n.jar"
 done
 compile(){ java -cp "$kt/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect "$@"; }
-compile -cp "$kt/kotlin-stdlib.jar:$kt/json.jar" tests/DemoTest.kt android/Demo.kt android/Catalog.kt android/ReleaseInfo.kt -d out/test.jar
+compile -cp "$kt/kotlin-stdlib.jar:$kt/json.jar" tests/DemoTest.kt android/Demo.kt android/Catalog.kt android/ReleaseInfo.kt android/AuthProfile.kt -d out/test.jar
 java -cp "out/test.jar:$kt/*" DemoTestKt
 compile -cp "$kt/kotlin-stdlib.jar:$api" android/*.kt -d out/app.jar
 "$bt/d8" --min-api 26 --lib "$api" --output out out/app.jar "$kt/kotlin-stdlib.jar"
@@ -88,4 +88,5 @@ XML
  fi
  "$bt/aapt" dump badging "$name.apk" | sed -n '1p'
 done
+
 

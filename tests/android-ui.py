@@ -171,6 +171,18 @@ for attempt in range(8):
 else:
  screenshot("failure")
  raise AssertionError("Profile icon did not open account")
+click("Sign in / Register / Profile")
+find("Welcome back")
+find("Email address")
+screenshot("account-login")
+click("New customer? Register")
+find("Create your account")
+find("Mobile number",scroll=True)
+screenshot("account-register")
+# No live credentials, registration, SMS or personal data used by CI.
+adb("shell","input","keyevent","4")
+find("My account")
+print("PASS login and registration screens")
 find("Check for updates",scroll=True)
 click("Check for updates",scroll=True)
 if ".test." in package_prefix:
@@ -180,3 +192,4 @@ else:
 exact_button("OK")
 screenshot("update-checked")
 print("PASS update menu and release channel check")
+

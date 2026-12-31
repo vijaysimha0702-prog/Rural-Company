@@ -1,6 +1,15 @@
 import rc.Demo
 import org.json.*
 fun main(){
+ val authProfile=rc.AuthProfile.validate(" Test User ","9876543210"," Test town ")
+ check(authProfile.mobile=="+919876543210")
+ check(rc.AuthProfile.validate("Test User","+91 98765-43210","Test town")==authProfile)
+ check(runCatching{rc.AuthProfile.validate("Test User","1234","Test town")}.isFailure)
+ check(runCatching{rc.AuthProfile.validate("","9876543210","Test town")}.isFailure)
+ val payload=authProfile.payload("test@example.com",123L)
+ check(payload.length()==6 && payload.getLong("createdAt")==123L && !payload.has("password") && !payload.has("mobileVerified"))
+ println("PASS Firebase profile validation and safe payload")
+
  val release=JSONObject().put("packageName","com.ruralcompany.mobile.app").put("versionCode",1018).put("versionName","1.6.0").put("downloadUrl","https://github.com/vijaysimha0702-prog/Rural-Company/releases/download/stable-1018/RuralCompany.apk").put("sha256","a".repeat(64)).put("bytes",12345)
  check(rc.ReleaseInfo.parse(release.toString(),"com.ruralcompany.mobile.app","app").versionCode==1018L)
  check(runCatching{rc.ReleaseInfo.parse(release.toString(),"com.ruralcompany.mobile.partner","partner")}.isFailure)
@@ -48,4 +57,5 @@ fun main(){
  check(booked.getString("items").contains("2 units"))
  println("PASS offline demo pricing, roles, duplicates and transitions")
 }
+
 

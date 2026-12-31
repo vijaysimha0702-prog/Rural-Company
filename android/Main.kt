@@ -17,6 +17,7 @@ class Main:Activity(){
  val partner by lazy{packageName.endsWith("partner")}
  val explore by lazy{Explore(this)}
  val updater by lazy{Updater(this)}
+ val accountAuth by lazy{AccountAuth(this)}
  val green=Color.rgb(0,106,93)
  val ink=Color.rgb(6,41,59)
  val cream=Color.rgb(244,247,248)
@@ -260,6 +261,7 @@ class Main:Activity(){
   }
   if(partner)root.panel(true).apply{
    label(if(partner)"Rural Partner" else "Rural Company",22,true,true)
+   btn("Account"){accountAuth.open()}
    btn(if(url=="")"Demo" else "Server"){tab="Connect";render()}
   }
   val scroll=ScrollView(this);scroll.isVerticalScrollBarEnabled=false;scroll.setBackgroundColor(if(custom)Color.WHITE else cream);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
@@ -529,4 +531,5 @@ class Main:Activity(){
   }
  }
 }
+
 

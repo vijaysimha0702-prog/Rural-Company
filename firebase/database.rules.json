@@ -1,0 +1,24 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "releases": {
+      "latest": { ".read": true },
+      "versions": { ".read": true }
+    },
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": "auth != null && auth.uid == $uid && newData.exists()",
+        ".validate": "newData.hasChildren(['name','email','mobile','town','createdAt','updatedAt'])",
+        "name": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 100" },
+        "email": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+        "mobile": { ".validate": "newData.isString() && newData.val().matches(/^\\+91[6-9][0-9]{9}$/)" },
+        "town": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 100" },
+        "createdAt": { ".validate": "newData.isNumber() && newData.val() <= now && (!data.exists() || newData.val() == data.val())" },
+        "updatedAt": { ".validate": "newData.isNumber() && newData.val() <= now" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}
