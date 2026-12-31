@@ -135,7 +135,7 @@ class Main:Activity(){
  }
  @Deprecated("Legacy Android")
  override fun onBackPressed(){navigateBack()}
- override fun onResume(){super.onResume();updater.onResume();handler.postDelayed(follow,15000);if(!busy&&tab in listOf("Home","Jobs"))request()}
+ override fun onResume(){super.onResume();updater.onResume();accountAuth.restore();handler.postDelayed(follow,15000);if(!busy&&tab in listOf("Home","Jobs"))request()}
  fun remote(path:String,q:JSONObject):JSONObject{
   if(url.isBlank()){
    val res=contentResolver.call(Uri.parse("content://${packageName.substringBeforeLast('.')}.app.demo"),path,q.toString(),null)

@@ -8,7 +8,12 @@ fun main(){
  check(runCatching{rc.AuthProfile.validate("","9876543210","Test town")}.isFailure)
  val payload=authProfile.payload("test@example.com",123L)
  check(payload.length()==6 && payload.getLong("createdAt")==123L && !payload.has("password") && !payload.has("mobileVerified"))
- println("PASS Firebase profile validation and safe payload")
+ val summary=rc.AccountSummary.from("test@example.com",false,payload)
+ check(summary.name=="Test User" && summary.mobile=="+919876543210" && summary.town=="Test town" && !summary.emailVerified)
+ check(rc.AccountSummary.from("other@example.com",true,payload).name.isEmpty())
+ check(rc.AccountSummary.from("test@example.com",true,null).emailVerified)
+ check(rc.AccountSummary.from("test@example.com",false,null).mobile.isEmpty())
+ println("PASS Firebase profile validation, account summary and owner match")
 
  val release=JSONObject().put("packageName","com.ruralcompany.mobile.app").put("versionCode",1018).put("versionName","1.6.0").put("downloadUrl","https://github.com/vijaysimha0702-prog/Rural-Company/releases/download/stable-1018/RuralCompany.apk").put("sha256","a".repeat(64)).put("bytes",12345)
  check(rc.ReleaseInfo.parse(release.toString(),"com.ruralcompany.mobile.app","app").versionCode==1018L)

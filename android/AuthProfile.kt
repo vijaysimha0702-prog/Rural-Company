@@ -19,3 +19,14 @@ data class AuthProfile(val name:String,val mobile:String,val town:String){
    .put("createdAt",created?:timestamp).put("updatedAt",timestamp)
  }
 }
+
+
+/** Values from the authenticated Firebase user and their own profile record only. */
+data class AccountSummary(val email:String,val emailVerified:Boolean,val name:String,val mobile:String,val town:String){
+ companion object{
+  fun from(email:String,verified:Boolean,profile:JSONObject?):AccountSummary{
+   val owned=profile?.takeIf{it.optString("email").equals(email,ignoreCase=true)}
+   return AccountSummary(email,verified,owned?.optString("name").orEmpty(),owned?.optString("mobile").orEmpty(),owned?.optString("town").orEmpty())
+  }
+ }
+}

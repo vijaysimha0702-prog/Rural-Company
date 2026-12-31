@@ -532,7 +532,27 @@ class Explore(val a:Main){
  }
  fun account(page:LinearLayout)=with(page){
   pad(16,12);top("My account")
-  action("Sign in / Register / Profile"){a.accountAuth.open()};gap(12)
+  val saved=a.accountAuth.summary()
+  if(saved==null){
+   if(a.accountAuth.restoringAccount())txt("Loading your account…",15,muted)
+   else action("Sign in / Register / Profile"){a.accountAuth.open()}
+  }else{
+   box{
+    background=shape(soft,16);pad(16,12)
+    txt(saved.name.ifBlank{"Signed in"},23,navy,true);gap(6)
+    txt(saved.email,15,navy);gap(4)
+    txt(if(saved.emailVerified)"Email verified" else "Email not verified",13,if(saved.emailVerified)teal else muted,true)
+    if(saved.mobile.isNotBlank()){gap(6);txt(saved.mobile,15,navy);txt("Mobile not verified",12,muted)}
+    if(saved.town.isNotBlank()){gap(6);txt(saved.town,15,navy)}
+    gap(12);action("Manage profile"){a.accountAuth.open()}
+    if(a.accountAuth.restoringAccount())txt("Refreshing account details…",13,muted)
+   }
+  }
+  if(a.accountAuth.refreshError().isNotBlank()){
+   gap(8);txt(a.accountAuth.refreshError(),14,muted)
+   action("Retry account refresh"){a.accountAuth.restore(force=true)}
+  }
+  gap(12)
   txt(if(a.url.isEmpty())"On-device demo" else "Test server",22,teal,true);gap(6)
   txt("Use sample details only. No real payments or home visits.",15,muted);gap(20)
   for((label,route) in listOf("Service area" to "Area","My bookings" to "Jobs","Saved services" to "Saved","Connection settings" to "Connect")){

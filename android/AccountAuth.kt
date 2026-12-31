@@ -56,13 +56,18 @@ private class AuthVault(a:Main){
 }
 class AccountAuth(private val a:Main){
  private val vault=AuthVault(a)
- private data class Session(val uid:String,val email:String,val id:String,val refresh:String)
- private var session:Session?=null
- private var profile:JSONObject?=null
- private var emailVerified=false
+ private data class Session(val uid:String,val email:String,val id:String,val refresh:String,val verified:Boolean?=null)
+ @Volatile private var session:Session?=null
+ @Volatile private var profile:JSONObject?=null
+ @Volatile private var emailVerified=false
  private var dialog:Dialog?=null
  private lateinit var panel:LinearLayout
  private var working=false
+ private var accountLoadError=""
+ private var lastVerifyRequestAt=0L
+ fun summary():AccountSummary?=session?.let{AccountSummary.from(it.email,emailVerified,profile)}
+ fun restoringAccount()=working
+ fun refreshError()=accountLoadError
  private var mode="login"
  private var message=""
  private var emailDraft=""
@@ -71,6 +76,7 @@ class AccountAuth(private val a:Main){
   val c=URL(url).openConnection() as HttpURLConnection
   try{
    c.requestMethod=method;c.instanceFollowRedirects=false;c.connectTimeout=12000;c.readTimeout=15000
+   if(url.startsWith("https://identitytoolkit.googleapis.com/")&&url.contains("accounts:sendOobCode"))c.setRequestProperty("X-Firebase-Locale","en")
    if(body!=null){c.doOutput=true;c.setRequestProperty("Content-Type",contentType);c.outputStream.use{it.write(body.toByteArray(Charsets.UTF_8))}}
    val status=c.responseCode
    val raw=(if(status in 200..299)c.inputStream else c.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
@@ -89,46 +95,84 @@ class AccountAuth(private val a:Main){
  private fun renew(token:String):Session{
   val r=request("https://securetoken.googleapis.com/v1/token?key=$AUTH_KEY",body="grant_type=refresh_token&refresh_token="+encode(token),contentType="application/x-www-form-urlencoded")
   val id=r.getString("id_token");val user=lookup(id)
-  return Session(r.getString("user_id"),user.getString("email"),id,r.getString("refresh_token"))
+  return Session(r.getString("user_id"),user.getString("email"),id,r.getString("refresh_token"),user.optBoolean("emailVerified"))
  }
  private fun lookup(id:String)=call("lookup",JSONObject().put("idToken",id)).getJSONArray("users").getJSONObject(0)
- private fun store(s:Session){session=s;vault.save(s.refresh)}
+ private fun store(s:Session){
+  if(session?.uid!=s.uid){profile=null;emailVerified=false;lastVerifyRequestAt=0L}
+  session=s;s.verified?.let{emailVerified=it};vault.save(s.refresh)
+ }
  private fun db(s:Session,method:String="GET",body:JSONObject?=null)=request("$AUTH_DB/users/"+encode(s.uid)+".json?auth="+encode(s.id),method,body?.toString())
  private fun load(s:Session){
-  emailVerified=lookup(s.id).optBoolean("emailVerified")
+  emailVerified=s.verified?:lookup(s.id).optBoolean("emailVerified")
   profile=db(s).takeIf{it.has("name")}
  }
  private fun saveProfile(s:Session,p:AuthProfile){
   val old=db(s)
   val created=old.optLong("createdAt",-1).takeIf{it>=0}
   profile=db(s,"PUT",p.payload(s.email,created))
+  // Fetch the authoritative stored profile rather than relying on the submitted values.
+  profile=db(s).takeIf{it.has("name")}?:throw AuthFailure("PROFILE_NOT_FOUND")
  }
- private fun verify(s:Session){call("sendOobCode",JSONObject().put("requestType","VERIFY_EMAIL").put("idToken",s.id))}
+ private fun verify(s:Session):String{
+  if(s.verified==true||emailVerified)return "Email is already verified."
+  val time=android.os.SystemClock.elapsedRealtime()
+  if(lastVerifyRequestAt>0&&time-lastVerifyRequestAt<60000)return "Please wait one minute before requesting another email. Check Spam and All Mail."
+  val result=call("sendOobCode",JSONObject().put("requestType","VERIFY_EMAIL").put("idToken",s.id))
+  if(!result.optString("email").equals(s.email,ignoreCase=true))throw AuthFailure("VERIFICATION_RESPONSE_INVALID")
+  lastVerifyRequestAt=android.os.SystemClock.elapsedRealtime()
+  return "Firebase accepted the verification request for your email address. Delivery may take a few minutes. Search your Inbox, Spam and All Mail for Rural Company. Open the link, then check verification status."
+ }
  private fun reset(email:String){call("sendOobCode",JSONObject().put("requestType","PASSWORD_RESET").put("email",email))}
- private fun clear(){session=null;profile=null;emailVerified=false;vault.clear()}
+ private fun clear(){session=null;profile=null;emailVerified=false;lastVerifyRequestAt=0L;accountLoadError="";emailDraft="";vault.clear()}
  private fun errorText(e:Throwable):String=when((e as? AuthFailure)?.reason){
   "EMAIL_EXISTS"->"An account already exists. Sign in or reset your password."
   "INVALID_LOGIN_CREDENTIALS","INVALID_PASSWORD","EMAIL_NOT_FOUND","INVALID_EMAIL"->"Check your email and password."
   "WEAK_PASSWORD"->"Choose a stronger password."
   "TOO_MANY_ATTEMPTS_TRY_LATER","QUOTA_EXCEEDED"->"Too many attempts. Please try later."
-  "USER_DISABLED","USER_NOT_FOUND","INVALID_REFRESH_TOKEN","TOKEN_EXPIRED"->"Your session has expired. Please sign in again."
+  "USER_DISABLED","USER_NOT_FOUND","INVALID_REFRESH_TOKEN","TOKEN_EXPIRED","INVALID_ID_TOKEN"->"Your session has expired. Please sign in again."
   "OPERATION_NOT_ALLOWED"->"Email login is not available. Contact Rural Company support."
+  "VERIFICATION_RESPONSE_INVALID"->"Firebase did not confirm the email request. Please retry later."
+  "PROFILE_NOT_FOUND"->"Profile could not be fetched. Refresh account details."
+  "UNAUTHORIZED_DOMAIN","INVALID_CONTINUE_URI"->"Firebase email verification configuration is invalid. Contact Rural Company support."
+  "EMAIL_NOT_VERIFIED"->"Verify your email using the link in your inbox."
   else->"Could not connect or save your details. Please try again."
  }
- private fun runTask(label:String,work:()->String){
+ private fun refreshAccountScreen(){
+  if(dialog?.isShowing!=true&&!a.isFinishing&&!a.isDestroyed&&(a.tab=="Account"||a.partner))a.render()
+ }
+ fun restore(force:Boolean=false){
+  if(working||(!force&&dialog?.isShowing==true))return
+  val token=session?.refresh?:vault.read()?:return
+  runTask("Restoring your account…",accountRefresh=true){
+   val fresh=renew(token);store(fresh);load(fresh);""
+  }
+ }
+ private fun runTask(label:String,accountRefresh:Boolean=false,work:()->String){
   if(working)return
-  working=true;message=label;draw()
+  working=true;message=label
+  if(accountRefresh)accountLoadError=""
+  if(dialog?.isShowing==true)draw() else refreshAccountScreen()
   Thread{
+   var failed=false
    val result=try{work()}catch(e:Exception){
-    if((e as? AuthFailure)?.reason in listOf("USER_DISABLED","USER_NOT_FOUND","INVALID_REFRESH_TOKEN","TOKEN_EXPIRED"))clear()
-    errorText(e)
+    failed=true
+    if((e as? AuthFailure)?.reason in listOf("USER_DISABLED","USER_NOT_FOUND","INVALID_REFRESH_TOKEN","TOKEN_EXPIRED","INVALID_ID_TOKEN"))clear()
+    (if(label=="Sending email…")"Verification request failed: " else "")+errorText(e)
    }
-   a.runOnUiThread{working=false;message=result;if(dialog?.isShowing==true)draw()}
+   a.runOnUiThread{
+    working=false;message=result
+    if(accountRefresh)accountLoadError=if(failed)result else ""
+    else if(!failed)accountLoadError=""
+    if(!a.isFinishing&&!a.isDestroyed){
+     if(dialog?.isShowing==true)draw() else refreshAccountScreen()
+    }
+   }
   }.start()
  }
  fun open(){
   if(dialog?.isShowing==true)return
-  mode="login";message=""
+  mode="login";message=accountLoadError
   panel=LinearLayout(a).apply{orientation=1;isFocusableInTouchMode=true;setPadding(a.dp(22),a.dp(18),a.dp(22),a.dp(18))}
   val scroll=ScrollView(a).apply{addView(panel);isFillViewport=true}
   // A standard Dialog does not automatically set ALT_FOCUSABLE_IM when the
@@ -136,6 +180,7 @@ class AccountAuth(private val a:Main){
   val d=Dialog(a);dialog=d
   d.requestWindowFeature(Window.FEATURE_NO_TITLE)
   d.setContentView(scroll)
+  d.setOnDismissListener{refreshAccountScreen()}
   draw()
   d.window?.apply{
    clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -148,8 +193,7 @@ class AccountAuth(private val a:Main){
    setLayout(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT)
    clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
   }
-  val token=session?.refresh?:vault.read()
-  if(token!=null)runTask("Restoring your account…"){val fresh=renew(token);store(fresh);load(fresh);""}
+  if(session==null&&!working)restore(force=true)
  }
  private fun text(s:String,size:Int=14,bold:Boolean=false):TextView=TextView(a).apply{
   text=s;textSize=size.toFloat();setTextColor(if(bold)a.ink else Color.rgb(83,103,113))
@@ -193,8 +237,9 @@ class AccountAuth(private val a:Main){
    text(if(emailVerified)"Email verified" else "Email not verified",15,true)
    if(message.isNotBlank())text(message)
    if(!emailVerified){
-    button("Send verification email",false){runTask("Sending email…"){val fresh=renew(s.refresh);store(fresh);verify(fresh);"Verification email sent. Open the link in your inbox."}}
-    button("I have verified my email",false){runTask("Checking verification…"){val fresh=renew(s.refresh);store(fresh);load(fresh);if(emailVerified)"Email verified." else "Email is not verified yet. Open the verification link first."}}
+    text("Check that this is an email address you can access. If messages are missing, search Spam and All Mail for Rural Company.")
+    button("Send verification email",false){runTask("Sending email…"){val fresh=renew(s.refresh);store(fresh);verify(fresh)}}
+    button("I have verified my email",false){runTask("Checking verification…"){val fresh=renew(s.refresh);store(fresh);load(fresh);if(emailVerified)"Email verified." else "Firebase still reports an unverified email. Open the verification link first."}}
    }
    val name=field("Full name",profile?.optString("name").orEmpty())
    val mobile=field("Mobile number",profile?.optString("mobile").orEmpty(),InputType.TYPE_CLASS_PHONE)
@@ -204,6 +249,7 @@ class AccountAuth(private val a:Main){
     val p=runCatching{AuthProfile.validate(name.text.toString(),mobile.text.toString(),town.text.toString())}.getOrElse{showError(it.message?:"Check your details");return@button}
     runTask("Saving profile…"){val fresh=renew(s.refresh);store(fresh);saveProfile(fresh,p);"Profile saved securely."}
    }
+   button("Refresh account details",false){restore(force=true)}
    button("Sign out",false){clear();mode="login";message="Signed out.";draw()}
   }else{
    val register=mode=="register"
@@ -228,10 +274,8 @@ class AccountAuth(private val a:Main){
      val fresh=fromCredentials(e,pw,register);store(fresh)
      if(p!=null){
       val saved=runCatching{saveProfile(fresh,p)}.isSuccess
-      val sent=runCatching{verify(fresh)}.isSuccess
-      emailVerified=false
-      if(saved&&sent)"Account created. Check your inbox to verify your email."
-      else "Account created. "+(if(saved)"" else "Complete and save your profile. ")+(if(sent)"Check your email." else "Tap Send verification email.")
+      val sent=runCatching{verify(fresh)}
+      "Account created. "+(if(saved)"Profile saved. " else "Complete and save your profile. ")+sent.getOrElse{"Verification request failed: "+errorText(it)}
      }else{load(fresh);""}
     }
    }
