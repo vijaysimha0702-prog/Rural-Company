@@ -130,8 +130,13 @@ find('Completed')
 screenshot('complete')
 print('PASS AC landing, package selector, cart package replacement, saved cart and coupon, three-step checkout, address edit, payment retry, partner lifecycle')
 
-click('Home')
-click('Repairs')
+# Return to a known customer home screen, rather than matching a possible
+# booking-address label containing "Home" after switching apps.
+adb('shell','am','force-stop',f'{package_prefix}.app')
+adb('shell','am','start','-W','-n',f'{package_prefix}.app/rc.Main')
+find('Categories')
+click('Repairs',scroll=True)
+find('Home repairs')
 click('Electrician')
 find('Find your job')
 click('Plug replacement',scroll=True)
