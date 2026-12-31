@@ -40,7 +40,7 @@ private class AuthVault(a:Main){
   check(prefs.edit().putString("refresh",encoded).commit())
  }
  fun read():String?=runCatching{
-  val encoded=prefs.getString("refresh",null)?:return null
+  val encoded=prefs.getString("refresh",null)?:return@runCatching null
   val bytes=Base64.decode(encoded,Base64.NO_WRAP)
   val cipher=Cipher.getInstance("AES/GCM/NoPadding")
   cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,bytes.copyOfRange(0,12)))
@@ -123,11 +123,11 @@ class AccountAuth(private val a:Main){
  fun open(){
   if(dialog?.isShowing==true)return
   mode="login";message=""
-  panel=LinearLayout(a).apply{orientation=1;setPadding(a.dp(22),a.dp(18),a.dp(22),a.dp(18))}
+  panel=LinearLayout(a).apply{orientation=1;isFocusableInTouchMode=true;setPadding(a.dp(22),a.dp(18),a.dp(22),a.dp(18))}
   val scroll=ScrollView(a).apply{addView(panel);isFillViewport=true}
   dialog=AlertDialog.Builder(a).setView(scroll).create()
-  dialog!!.show();dialog!!.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-  draw()
+  dialog!!.show();dialog!!.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+  draw();panel.requestFocus()
   val token=session?.refresh?:vault.read()
   if(token!=null)runTask("Restoring your account…"){val fresh=renew(token);store(fresh);load(fresh);""}
  }
