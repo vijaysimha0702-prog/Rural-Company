@@ -487,7 +487,7 @@ class Main:Activity(){
     }
     "Jobs"->{
      panel(true).apply{label(if(partner)"Work queue" else "My bookings",24,true,true);btn("Refresh"){request()}}
-     label("Status updates every 15 seconds",13)
+     label(if(partner)"Status updates every 15 seconds" else "Bookings update automatically",13)
      if(partner&&!firebaseMode()&&url.isBlank())btn("Sign in for cloud jobs"){accountAuth.open()}
      if(partner&&firebaseMode()&&!data.optBoolean("partnerApproved")){
       panel(box=true).apply{
@@ -513,7 +513,7 @@ class Main:Activity(){
       panel(box=true).apply{
        label((mapOf("OPEN" to "Awaiting partner","ACCEPTED" to "Accepted","STARTED" to "In progress","DONE" to "Completed","CANCELLED" to "Cancelled")[status]?:status)+"   /   "+j.getString("slot").replace("T","  "),14)
        label(j.getString("items"),18,true)
-       if(!partner||status in listOf("ACCEPTED","STARTED","DONE")){
+       if(partner&&status in listOf("ACCEPTED","STARTED","DONE")){
         val name=j.optString("customerName","").takeIf{it.isNotBlank()&&it!="null"}
         if(partner){
          panel(box=true).apply{
@@ -532,16 +532,12 @@ class Main:Activity(){
            with(explore){action("Navigate with Google Maps"){openMap(j.optString("address"),Demo.pin(j),true)}}
           }else if(status=="DONE")btn("View location in Google Maps"){openMap(j.optString("address"),Demo.pin(j),false)}
          }
-        }else{
-         if(name!=null)label("Booked by: "+name,14)
-         label(j.optString("address"))
-         if(status in listOf("OPEN","ACCEPTED","STARTED","DONE"))btn("View service location"){openMap(j.optString("address"),Demo.pin(j),false)}
         }
-       }else label("Customer name and address available after acceptance",13)
+       }else if(partner)label("Customer name and address available after acceptance",13)
        label("₹"+j.getInt("total")+"  ·  "+paymentLabel(j),16,true)
        label("Reference: "+j.getString("id").take(8),13)
        label(when(status){"OPEN"->"Waiting for a partner to accept";"ACCEPTED"->"Partner assigned · visit scheduled";"STARTED"->"Work started";"DONE"->"Service complete";"CANCELLED"->"Booking cancelled";else->status},14)
-       if(j.optBoolean("noCall"))label("Preference: avoid calling before arrival",13)
+       if(partner&&j.optBoolean("noCall"))label("Preference: avoid calling before arrival",13)
        val next=if(partner)mapOf("OPEN" to "ACCEPTED","ACCEPTED" to "STARTED","STARTED" to "DONE")[status] else if(status in listOf("OPEN","ACCEPTED"))"CANCELLED" else null
        if(!partner&&status in listOf("OPEN","ACCEPTED"))btn("Reschedule"){
         val wrap=LinearLayout(this@Main).apply{orientation=1;setPadding(dp(16),0,dp(16),0)}

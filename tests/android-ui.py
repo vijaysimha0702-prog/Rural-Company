@@ -31,6 +31,13 @@ def find(text, scroll=False):
  screenshot('failure')
  with open('screens/failure-ui.xml','wb') as f:f.write(adb('exec-out','cat','/sdcard/s.xml'))
  raise AssertionError(text)
+def assert_customer_booking_summary():
+ adb('shell','uiautomator','dump','/sdcard/s.xml')
+ nodes=ET.fromstring(adb('exec-out','cat','/sdcard/s.xml')).iter('node')
+ visible=' '.join(n.get('text','')+' '+n.get('content-desc','') for n in nodes).casefold()
+ for hidden in ('view service location','sampletown','booked by:','preference: avoid calling before arrival','customer name and address available after acceptance'):
+  assert hidden not in visible, 'Unexpected customer booking detail: '+hidden
+
 def click(text, scroll=False):
  x,y,u,v=find(text,scroll)
  adb('shell','input','tap',str((x+u)//2),str((y+v)//2))
@@ -154,6 +161,7 @@ find("Awaiting partner")
 screenshot("confirmed")
 click("View bookings")
 find("Awaiting partner")
+assert_customer_booking_summary()
 adb('shell','am','start','-W','-n',f'{package_prefix}.partner/rc.Main')
 find('Customer name and address available after acceptance',scroll=True)
 screenshot('partner')
@@ -170,6 +178,7 @@ find('Completed')
 adb('shell','am','start','-W','-n',f'{package_prefix}.app/rc.Main')
 click('Bookings')
 find('Completed')
+assert_customer_booking_summary()
 screenshot('complete')
 print('PASS AC landing, package selector, cart package replacement, saved cart and coupon, four-step checkout and partner navigation, address edit, payment retry, partner lifecycle')
 
