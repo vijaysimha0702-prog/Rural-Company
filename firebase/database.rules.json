@@ -145,8 +145,10 @@
     "partners": {
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",
-        ".write": false
-      }
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() == true && auth.uid != $uid && root.child('partnerApplications').child($uid).exists() && newData.exists() && (!data.exists() || (data.val() == false && newData.val() == true))",
+        ".validate": "newData.isBoolean()"
+      },
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() == true"
     },
     "partnerApplications": {
       "$uid": {
@@ -162,7 +164,8 @@
         "$other": {
           ".validate": false
         }
-      }
+      },
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() == true"
     },
     "addresses": {
       "$uid": {
@@ -198,6 +201,12 @@
     "services": {
       ".read": "auth != null",
       ".write": false
+    },
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid == $uid",
+        ".write": false
+      }
     }
   }
 }

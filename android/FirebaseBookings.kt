@@ -16,7 +16,7 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
   private fun timestamp()=JSONObject().put(".sv","timestamp")
  }
  private data class Response(val value:Any?,val etag:String?)
- private fun request(path:String,method:String="GET",body:JSONObject?=null,query:String="",etag:String?=null,readEtag:Boolean=false):Response{
+ private fun request(path:String,method:String="GET",body:Any?=null,query:String="",etag:String?=null,readEtag:Boolean=false):Response{
   val target="$BASE/$path.json?auth="+enc(identity.token)+query
   val c=URL(target).openConnection() as HttpURLConnection
   try{
@@ -48,8 +48,10 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
   val rows=linkedMapOf<String,JSONObject>()
   fun collect(source:JSONObject){source.keys().forEach{key->source.optJSONObject(key)?.let{rows[key]=it}}}
   if(partner){
-   val approved=approval()
+   val decision=request("partners/${identity.uid}").value
+   val approved=decision==true
    result.put("partnerApproved",approved)
+   result.put("partnerRejected",decision==false)
    if(!approved){
     result.put("partnerRequested",request("partnerApplications/${identity.uid}").value is JSONObject)
     return result
@@ -72,6 +74,21 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
   }
   result.put("jobs",jobs)
   return result
+ }
+ fun adminState():JSONObject{
+  val allowed=request("admins/${identity.uid}").value==true
+  val result=JSONObject().put("allowed",allowed)
+  if(allowed){
+   result.put("applications",request("partnerApplications").value as? JSONObject?:JSONObject())
+   result.put("decisions",request("partners").value as? JSONObject?:JSONObject())
+  }
+  return result
+ }
+ fun decidePartner(uid:String,approve:Boolean):JSONObject{
+  require(uid.matches(Regex("[A-Za-z0-9_-]{1,128}"))&&uid!=identity.uid)
+  require(request("admins/${identity.uid}").value==true){"Administrator access required"}
+  request("partners/$uid","PUT",approve)
+  return adminState()
  }
  fun run(path:String,q:JSONObject):JSONObject{
   when(path){

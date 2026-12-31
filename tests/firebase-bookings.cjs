@@ -10,12 +10,14 @@ const { ref, set, get, update, query, orderByChild, equalTo, serverTimestamp, ru
   const other=env.authenticatedContext('other',{email:'other@example.test'}).database();
   const partner=env.authenticatedContext('partner',{email:'partner@example.test'}).database();
   const rival=env.authenticatedContext('rival',{email:'rival@example.test'}).database();
+  const admin=env.authenticatedContext('admin',{email:'admin@example.test'}).database();
   const guest=env.unauthenticatedContext().database();
   await env.withSecurityRulesDisabled(async ctx=>{
    const db=ctx.database(); const users={};
    for(const id of ['customer','other','partner','rival'])users[id]={name:'Sample User',email:id+'@example.test',mobile:'+919000000000',town:'Sample Town',createdAt:1,updatedAt:1};
    await set(ref(db,'users'),users);
    await set(ref(db,'partners'),{partner:true,rival:true});
+   await set(ref(db,'admins/admin'),true);
   });
   const id='00000000-0000-4000-8000-000000000001';
   const q='bookingQueue/'+id,d='bookingDetails/'+id;
@@ -36,6 +38,21 @@ const { ref, set, get, update, query, orderByChild, equalTo, serverTimestamp, ru
   await assertFails(set(ref(other,'partners/other'),true));
   await assertSucceeds(set(ref(other,'partnerApplications/other'),{email:'other@example.test',requestedAt:serverTimestamp()}));
   await assertFails(update(ref(other,q),{status:'ACCEPTED',partnerUid:'other',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertFails(get(ref(other,'partnerApplications')));
+  await assertFails(get(ref(other,'partners')));
+  await assertFails(set(ref(other,'admins/other'),true));
+  await assertFails(set(ref(admin,'admins/other'),true));
+  await assertSucceeds(get(ref(admin,'partnerApplications')));
+  await assertSucceeds(get(ref(admin,'partners')));
+  await assertFails(set(ref(admin,'partners/customer'),true)); // no application
+  await assertFails(set(ref(other,'partners/other'),false));
+  await assertSucceeds(set(ref(admin,'partners/other'),false));
+  assert.equal((await get(ref(other,'partners/other'))).val(),false);
+  await assertFails(update(ref(other,q),{status:'ACCEPTED',partnerUid:'other',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertSucceeds(set(ref(admin,'partners/other'),true)); // reconsider rejection
+  await assertFails(set(ref(admin,'partners/other'),false)); // no uncontrolled revocation
+  await assertFails(set(ref(admin,'partners/other'),null));
+  await assertFails(get(ref(admin,d))); // admin has no access to booking PII
   await assertFails(update(ref(partner,q),{status:'ACCEPTED',partnerUid:'rival',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
   await assertFails(update(ref(partner,q),{status:'ACCEPTED',partnerUid:'partner',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp(),total:1}));
   const accept = (db,uid)=>update(ref(db,q),{status:'ACCEPTED',partnerUid:uid,acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()});

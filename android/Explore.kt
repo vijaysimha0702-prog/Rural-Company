@@ -624,6 +624,7 @@ class Explore(val a:Main){
   accountRow("grid","Plans, wallet & gift cards","Not available in this demo"){
    AlertDialog.Builder(a).setTitle("Plans, wallet & gift cards").setMessage("Live subscriptions, wallet balances, rewards and gift cards are not available. No credits or money are stored in Rural Company.").setPositiveButton("Close",null).show()
   }
+  accountRow("settings","Admin dashboard","Partner approvals · administrator only"){a.openAdmin()}
   accountRow("settings","Connection settings",a.bookingModeLabel()){go("Connect")}
   gap(16)
   txt("App settings",18,navy,true);gap(5)

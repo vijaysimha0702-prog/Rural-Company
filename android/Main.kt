@@ -25,6 +25,84 @@ class Main:Activity(){
  val line=Color.rgb(222,232,231)
  val mint=Color.rgb(232,246,240)
  private var bookingFilter=0
+ private var adminUid=""
+ private var adminState:JSONObject?=null
+ private var adminError=""
+ private var adminBusy=false
+ fun openAdmin(){
+  if(partner)return
+  if(accountAuth.cloudIdentity()==null){notice("Sign in to an administrator account first");accountAuth.open();return}
+  tab="Admin";loadAdmin()
+ }
+ private fun loadAdmin(target:String?=null,approve:Boolean=false){
+  val identity=accountAuth.cloudIdentity()?:return
+  if(adminBusy&&adminUid==identity.uid)return
+  if(adminUid!=identity.uid){adminState=null;adminUid=identity.uid}
+  adminBusy=true;adminError="";render()
+  Thread{
+   val result=runCatching{
+    val api=FirebaseBookings(identity,false)
+    if(target==null)api.adminState() else api.decidePartner(target,approve)
+   }
+   runOnUiThread{
+    if(accountAuth.cloudIdentity()?.uid!=identity.uid||adminUid!=identity.uid)return@runOnUiThread
+    adminBusy=false
+    result.onSuccess{adminState=it}.onFailure{adminState=null;adminError=it.message?:"Unable to load administrator access"}
+    if(tab=="Admin")render()
+    if(target!=null&&result.isSuccess)notice(if(approve)"Partner approved" else "Partner request rejected")
+   }
+  }.start()
+ }
+ private fun LinearLayout.adminScreen(){
+  val identity=accountAuth.cloudIdentity()
+  panel(true).apply{btn("Back"){tab="Account";render()};label("Admin dashboard",24,true,true);btn("Refresh"){loadAdmin()}}
+  if(identity==null){label("Sign in to continue",18,true);btn("Sign in"){accountAuth.open()};return}
+  if(adminUid!=identity.uid){label("Refresh to check this account",16,true);return}
+  if(adminBusy){label("Checking permissions…",16,true);return}
+  if(adminError.isNotBlank()){label(adminError,15,true);btn("Retry"){loadAdmin()};return}
+  val state=adminState
+  if(state?.optBoolean("allowed")!=true){
+   panel(box=true).apply{
+    label("Administrator access required",20,true)
+    label("An owner must authorize this Firebase user ID once. Use Firebase Console only. Ordinary accounts cannot grant themselves access.",14)
+    label("Admin ID: "+identity.uid,13)
+    btn("Copy admin ID"){
+     getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Admin ID",identity.uid));notice("Admin ID copied")
+    }
+   }
+   return
+  }
+  val apps=state.optJSONObject("applications")?:JSONObject()
+  val decisions=state.optJSONObject("decisions")?:JSONObject()
+  val ids=apps.keys().asSequence().toList().sortedWith(compareBy<String>{if(!decisions.has(it))0 else if(decisions.optBoolean(it))2 else 1}.thenByDescending{apps.optJSONObject(it)?.optLong("requestedAt")?:0L})
+  panel(box=true).apply{
+   label("Partner applications",20,true)
+   label(ids.count{!decisions.has(it)}.toString()+" pending   ·   "+ids.count{decisions.optBoolean(it)}+" approved   ·   "+ids.count{decisions.has(it)&&!decisions.optBoolean(it)}+" rejected",14)
+  }
+  if(ids.isEmpty())panel(box=true).apply{label("No partner requests yet",18,true);label("New applications will appear after a partner requests access.",14)}
+  for(uid in ids){
+   val app=apps.optJSONObject(uid)?:continue
+   val approved=decisions.optBoolean(uid)
+   val decided=decisions.has(uid)
+   panel(box=true).apply{
+    label(if(approved)"Approved" else if(decided)"Rejected" else "Pending approval",14,true).apply{
+     layoutParams.width=-2;setTextColor(if(approved||!decided)green else Color.rgb(151,49,41));background=surface(if(approved||!decided)mint else Color.rgb(255,242,240),9);setPadding(dp(10),dp(6),dp(10),dp(6))
+    }
+    label(app.optString("email"),17,true)
+    label("Partner ID: "+uid,12)
+    val stamp=app.optLong("requestedAt")
+    if(stamp>0)label(java.time.Instant.ofEpochMilli(stamp).atZone(java.time.ZoneId.of("Asia/Kolkata")).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy · HH:mm")),13)
+    if(!approved&&uid!=identity.uid)panel(true).apply{
+     btn(if(decided)"Reconsider & approve" else "Approve",true){
+      AlertDialog.Builder(this@Main).setTitle("Approve partner?").setMessage("Grant this account access to open cloud test bookings?").setNegativeButton("Cancel",null).setPositiveButton("Approve"){_,_->loadAdmin(uid,true)}.show()
+     }
+     if(!decided)btn("Reject",true){
+      AlertDialog.Builder(this@Main).setTitle("Reject application?").setMessage("This partner will not see cloud jobs. You can reconsider the request later.").setNegativeButton("Cancel",null).setPositiveButton("Reject"){_,_->loadAdmin(uid,false)}.show()
+     }
+    }
+   }
+  }
+ }
  fun surface(color:Int=Color.WHITE,radius:Int=16,outline:Int?=null)=GradientDrawable().apply{
   setColor(color);cornerRadius=dp(radius).toFloat();outline?.let{setStroke(dp(1),it)}
  }
@@ -46,6 +124,8 @@ class Main:Activity(){
   if(uid==activeCloudUid)return
   activeCloudUid=uid;data=Demo.initial();cloudSavedAddress=null;address="";addressDraft=ServiceAddress();bookingPin=null
   bookingName="";bookingMobile="";rememberAddress=false;pendingBookingId="";verified=false
+  adminUid="";adminState=null;adminBusy=false;adminError=""
+  if(tab=="Admin")tab="Account"
   if(tab=="Checkout"||tab=="Confirmation")tab=if(partner)"Jobs" else "Cart"
   if(!isFinishing&&!isDestroyed){render();if(!busy)request()}
  }
@@ -447,7 +527,7 @@ class Main:Activity(){
   saveCart()
   val root=LinearLayout(this);root.orientation=1
   val home=tab=="Home"
-  val custom=!partner&&tab !in listOf("Cart","Jobs","Connect","Checkout","Confirmation")
+  val custom=!partner&&tab !in listOf("Cart","Jobs","Connect","Checkout","Confirmation","Admin")
   root.setBackgroundColor(if(home)explore.navy else if(custom)Color.WHITE else cream)
   val x=if(partner)dp(16) else 0
   val y=if(partner)dp(10) else 0
@@ -485,6 +565,7 @@ class Main:Activity(){
     background=surface(mint,10);setTextColor(green);setPadding(dp(10),dp(8),dp(10),dp(8))
    }
    when(tab){
+    "Admin"->adminScreen()
     "Connect"->{
      label("Booking connection",26,true)
      label(bookingModeLabel(),18,true)
@@ -525,7 +606,8 @@ class Main:Activity(){
        label("An administrator must approve your Firebase partner account before cloud jobs become visible.",14)
        label("Partner ID: "+(cloudIdentity()?.uid?:""),13)
        btn("Copy partner ID"){cloudIdentity()?.uid?.let{getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Partner ID",it));notice("Partner ID copied")}}
-       if(!data.optBoolean("partnerRequested"))btn("Request partner access"){request("partnerAccess")}
+       if(data.optBoolean("partnerRejected"))label("Application rejected. Contact your administrator to reconsider.",15,true)
+       else if(!data.optBoolean("partnerRequested"))btn("Request partner access"){request("partnerAccess")}
        else label("Access request pending approval",15,true)
       }
      }
