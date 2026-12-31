@@ -619,12 +619,12 @@ class Explore(val a:Main){
   accountRow("grid","Plans, wallet & gift cards","Not available in this demo"){
    AlertDialog.Builder(a).setTitle("Plans, wallet & gift cards").setMessage("Live subscriptions, wallet balances, rewards and gift cards are not available. No credits or money are stored in Rural Company.").setPositiveButton("Close",null).show()
   }
-  accountRow("settings","Connection settings",if(a.url.isEmpty())"On-device demo" else "Test server"){go("Connect")}
+  accountRow("settings","Connection settings",a.bookingModeLabel()){go("Connect")}
   gap(16)
   txt("App settings",18,navy,true);gap(5)
   accountRow("settings","Check for updates","Rural Company · "+a.updater.versionName()){a.updater.check()}
   if(a.verified)accountRow("person","End test session","Clear the demo cart"){a.verified=false;a.coupon="";a.cart.clear();a.address="";go("Home")}
-  gap(10);txt("Demo bookings and payments only. Use sample details.",13,muted);gap(10)
+  gap(10);txt(if(a.firebaseMode())"Cloud test bookings and simulated payments. No real visits." else "Demo bookings and payments only. Use sample details.",13,muted);gap(10)
  }
  fun bottom(root:LinearLayout,total:Int)=with(root){
   val count=a.cart.values.sum()

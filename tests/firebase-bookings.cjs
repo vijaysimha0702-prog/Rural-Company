@@ -1,0 +1,68 @@
+const fs = require('fs');
+const assert = require('node:assert/strict');
+const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
+const { ref, set, get, update, query, orderByChild, equalTo, serverTimestamp, runTransaction } = require('firebase/database');
+
+(async()=>{
+ const env=await initializeTestEnvironment({projectId:'demo-rural-company',database:{rules:fs.readFileSync('firebase/database.rules.json','utf8')}});
+ try {
+  const customer=env.authenticatedContext('customer',{email:'customer@example.test'}).database();
+  const other=env.authenticatedContext('other',{email:'other@example.test'}).database();
+  const partner=env.authenticatedContext('partner',{email:'partner@example.test'}).database();
+  const rival=env.authenticatedContext('rival',{email:'rival@example.test'}).database();
+  const guest=env.unauthenticatedContext().database();
+  await env.withSecurityRulesDisabled(async ctx=>{
+   const db=ctx.database(); const users={};
+   for(const id of ['customer','other','partner','rival'])users[id]={name:'Sample User',email:id+'@example.test',mobile:'+919000000000',town:'Sample Town',createdAt:1,updatedAt:1};
+   await set(ref(db,'users'),users);
+   await set(ref(db,'partners'),{partner:true,rival:true});
+  });
+  const id='00000000-0000-4000-8000-000000000001';
+  const q='bookingQueue/'+id,d='bookingDetails/'+id;
+  const row={id,customerUid:'customer',partnerUid:'',status:'OPEN',slot:'2099-01-01T09:00',items:'Sample AC visit × 1',total:299,payment:'TEST',paymentMethod:'UPI',noCall:false,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),acceptedAt:0,startedAt:0,completedAt:0,cancelledAt:0,ratedAt:0,rating:0,rescheduleCount:0};
+  const detail={customerUid:'customer',customerName:'Sample Customer',customerMobile:'+919000000000',address:'12 Sample Street, SampleTown 515001',latitude:12,longitude:77,cartJson:'{"1":1}'};
+  await assertFails(set(ref(customer,q),row)); // no orphan summary
+  await assertFails(set(ref(customer,d),detail)); // no orphan details
+  await assertSucceeds(update(ref(customer),{[q]:row,[d]:detail}));
+  await assertFails(get(ref(guest,'bookingQueue')));
+  await assertFails(get(ref(other,q)));
+  await assertFails(get(ref(other,d)));
+  await assertFails(get(ref(partner,d)));
+  await assertFails(get(ref(rival,d)));
+  await assertSucceeds(get(query(ref(partner,'bookingQueue'),orderByChild('status'),equalTo('OPEN'))));
+  await assertFails(get(query(ref(other,'bookingQueue'),orderByChild('status'),equalTo('OPEN'))));
+  await assertSucceeds(get(query(ref(customer,'bookingQueue'),orderByChild('customerUid'),equalTo('customer'))));
+  await assertFails(get(ref(partner,'bookingQueue')));
+  await assertFails(set(ref(other,'partners/other'),true));
+  await assertSucceeds(set(ref(other,'partnerApplications/other'),{email:'other@example.test',requestedAt:serverTimestamp()}));
+  await assertFails(update(ref(other,q),{status:'ACCEPTED',partnerUid:'other',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertFails(update(ref(partner,q),{status:'ACCEPTED',partnerUid:'rival',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertFails(update(ref(partner,q),{status:'ACCEPTED',partnerUid:'partner',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp(),total:1}));
+  const accept = (db,uid)=>update(ref(db,q),{status:'ACCEPTED',partnerUid:uid,acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  const results=await Promise.allSettled([accept(partner,'partner'),accept(rival,'rival')]);
+  assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+  const accepted=(await get(ref(customer,q))).val();
+  const winner=accepted.partnerUid==='partner'?partner:rival, loser=winner===partner?rival:partner;
+  assert.equal((await assertSucceeds(get(ref(winner,d)))).val().address,detail.address);
+  await assertFails(get(ref(loser,d)));
+  await assertFails(update(ref(winner,d),{address:'Forged address'}));
+  await assertFails(update(ref(loser,q),{status:'STARTED',startedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertSucceeds(update(ref(customer,q),{slot:'2099-01-02T12:00',rescheduleCount:1,updatedAt:serverTimestamp()}));
+  await assertSucceeds(update(ref(winner,q),{status:'STARTED',startedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertSucceeds(update(ref(winner,q),{status:'DONE',completedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertSucceeds(update(ref(customer,q),{rating:5,ratedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertFails(update(ref(customer,q),{rating:1,ratedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertFails(set(ref(customer,q),null));
+  const id2='00000000-0000-4000-8000-000000000002', q2='bookingQueue/'+id2,d2='bookingDetails/'+id2;
+  await assertSucceeds(update(ref(customer),{[q2]:{...row,id:id2},[d2]:detail}));
+  await assertSucceeds(update(ref(customer,q2),{status:'CANCELLED',payment:'TEST_REFUNDED',cancelledAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertFails(update(ref(partner,q2),{status:'ACCEPTED',partnerUid:'partner',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  const address={house:'12 Sample Street',town:'SampleTown',landmark:'',postal:'515001',address:detail.address,latitude:12,longitude:77};
+  await assertSucceeds(set(ref(customer,'addresses/customer'),address));
+  await assertFails(get(ref(other,'addresses/customer')));
+  await assertFails(get(ref(winner,'addresses/customer')));
+  await assertFails(set(ref(customer,'addresses/other'),address));
+  await assertSucceeds(set(ref(customer,'addresses/customer'),null));
+  console.log('PASS cloud auth, atomic booking, owner privacy, partner approval, single acceptance, lifecycle, rating and address rules');
+ }finally{await env.cleanup();}
+})().catch(e=>{console.error(e);process.exit(1)});

@@ -65,6 +65,7 @@ class AccountAuth(private val a:Main){
  private var working=false
  private var accountLoadError=""
  private var lastVerifyRequestAt=0L
+ fun cloudIdentity():CloudIdentity?=session?.let{CloudIdentity(it.uid,it.email,it.id)}
  fun summary():AccountSummary?=session?.let{AccountSummary.from(it.email,emailVerified,profile)}
  fun restoringAccount()=working
  fun refreshError()=accountLoadError
@@ -161,7 +162,7 @@ class AccountAuth(private val a:Main){
     (if(label=="Sending email…")"Verification request failed: " else "")+errorText(e)
    }
    a.runOnUiThread{
-    working=false;message=result
+    working=false;message=result;a.accountSessionChanged()
     if(accountRefresh)accountLoadError=if(failed)result else ""
     else if(!failed)accountLoadError=""
     if(!a.isFinishing&&!a.isDestroyed){
@@ -250,7 +251,7 @@ class AccountAuth(private val a:Main){
     runTask("Saving profile…"){val fresh=renew(s.refresh);store(fresh);saveProfile(fresh,p);"Profile saved securely."}
    }
    button("Refresh account details",false){restore(force=true)}
-   button("Sign out",false){clear();mode="login";message="Signed out.";draw()}
+   button("Sign out",false){clear();a.accountSessionChanged();mode="login";message="Signed out.";draw()}
   }else{
    val register=mode=="register"
    text(if(register)"Create your account" else "Welcome back",25,true)

@@ -27,6 +27,26 @@ class Main:Activity(){
  var url=""
  var key=""
  var busy=false
+ private var localOverride=false
+ private var activeCloudUid:String?=null
+ private var pendingBookingId=""
+ private var cloudSavedAddress:JSONObject?=null
+ fun firebaseMode()=url.isBlank()&&!localOverride&&accountAuth.cloudIdentity()!=null
+ fun bookingModeLabel()=if(firebaseMode())"Firebase cloud bookings" else if(url.isBlank())"On-device demo" else "Test server"
+ private fun cloudIdentity()=if(firebaseMode())accountAuth.cloudIdentity() else null
+ fun accountSessionChanged(){
+  val uid=cloudIdentity()?.uid
+  if(uid==activeCloudUid)return
+  activeCloudUid=uid;data=Demo.initial();cloudSavedAddress=null;address="";addressDraft=ServiceAddress();bookingPin=null
+  bookingName="";bookingMobile="";rememberAddress=false;pendingBookingId="";verified=false
+  if(tab=="Checkout"||tab=="Confirmation")tab=if(partner)"Jobs" else "Cart"
+  if(!isFinishing&&!isDestroyed){render();if(!busy)request()}
+ }
+ private fun selectLocalMode(local:Boolean){
+  url="";key="";localOverride=local
+  accountSessionChanged()
+  data=Demo.initial();tab=if(partner)"Jobs" else "Home";render();request()
+ }
  var address=""
  private var addressDraft=ServiceAddress()
  private var pendingPinAction:((Pair<Double,Double>)->Unit)?=null
@@ -70,12 +90,14 @@ class Main:Activity(){
  }
  fun beginCheckout(){
   if(cart.values.none{it>0})return
-  if(!verified){verifyDemo();return}
+  if(firebaseMode()){
+   if(accountAuth.summary()?.name.isNullOrBlank()){notice("Complete your Firebase profile first.");accountAuth.open();return}
+  }else if(!verified){verifyDemo();return}
   if(address.isBlank()){
-   address=checkoutPrefs.getString("savedAddress","").orEmpty()
+   address=savedAddressLabel()
    addressDraft=readSavedAddress().let{if(address.isBlank())it.copy(town=explore.prefs.getString("area","").orEmpty()) else it}
    rememberAddress=address.isNotBlank()
-   if(rememberAddress)bookingPin=Demo.pin(JSONObject().put("latitude",checkoutPrefs.getString("savedLat",null)?.toDoubleOrNull()).put("longitude",checkoutPrefs.getString("savedLng",null)?.toDoubleOrNull()))
+   if(rememberAddress)bookingPin=savedAddressPin()
   }
   if(bookingName.isBlank()){
    val profile=accountAuth.summary()
@@ -156,7 +178,8 @@ class Main:Activity(){
  @Deprecated("Legacy Android")
  override fun onBackPressed(){navigateBack()}
  override fun onResume(){super.onResume();updater.onResume();accountAuth.restore();handler.postDelayed(follow,15000);if(!busy&&tab in listOf("Home","Jobs"))request()}
- fun remote(path:String,q:JSONObject):JSONObject{
+ fun remote(path:String,q:JSONObject,identity:CloudIdentity?=cloudIdentity()):JSONObject{
+  if(identity!=null)return FirebaseBookings(identity,partner).run(path,q)
   if(url.isBlank()){
    val res=contentResolver.call(Uri.parse("content://${packageName.substringBeforeLast('.')}.app.demo"),path,q.toString(),null)
    return JSONObject(res?.getString("data")?:error("Install and open Rural Company first"))
@@ -176,23 +199,29 @@ class Main:Activity(){
  }
  fun request(path:String="state",q:JSONObject=JSONObject()){
   if(busy)return
+  val identity=cloudIdentity()
+  val usingRemote=identity!=null||url.isNotBlank()
   busy=true
   Thread{
    try{
     Log.i("Rural","Request "+path+" partner="+partner)
-    val result=remote(path,q)
+    val result=remote(path,q,identity)
     runOnUiThread{
      busy=false
+     if(identity?.uid!=cloudIdentity()?.uid){request();return@runOnUiThread}
+     if(identity!=null&&path=="state")cloudSavedAddress=result.optJSONObject("savedAddress")
+     if(path=="address"&&identity!=null)notice("Address synchronized with Firebase")
+     if(path=="partnerAccess"&&identity!=null)notice("Partner access request submitted. Admin approval is required.")
      if(path=="jobs"){
-      lastBookingId=q.getString("id");cart.clear();coupon="";bookingError="";address="";addressDraft=ServiceAddress();bookingPin=null;rememberAddress=false;bookingName="";bookingMobile="";payIndex=0;tab="Confirmation";saveCart()
-      if(url.isNotBlank())render()
+      lastBookingId=q.getString("id");pendingBookingId="";cart.clear();coupon="";bookingError="";address="";addressDraft=ServiceAddress();bookingPin=null;rememberAddress=false;bookingName="";bookingMobile="";payIndex=0;tab="Confirmation";saveCart()
+      if(usingRemote)render()
      }
-     if(path!="state"&&url.isNotBlank())request()
+     if(path!="state"&&usingRemote)request()
      else if(tab!="Jobs"||result.toString()!=data.toString()||path!="state"){data=result;render()}
     }
    }catch(e:Exception){
     Log.w("Rural","Failed "+path+" "+e.javaClass.simpleName)
-    runOnUiThread{busy=false;val message=if(url.isBlank()&&partner&&e is IllegalArgumentException)"Open the customer app first, then refresh" else e.message?:"Unable to refresh";if(path=="jobs"){bookingError=message;render()}else notice(message)}
+    runOnUiThread{busy=false;if(identity?.uid!=cloudIdentity()?.uid){request();return@runOnUiThread};val message=if(identity==null&&url.isBlank()&&partner&&e is IllegalArgumentException)"Open the customer app first, then refresh" else e.message?:"Unable to refresh";if(path=="jobs"){bookingError=message;render()}else notice(message)}
    }
   }.start()
  }
@@ -285,6 +314,12 @@ class Main:Activity(){
   },15000)
  }
  private fun saveServiceAddress(){
+  if(firebaseMode()){
+   if(!rememberAddress)return // Unchecking on checkout does not erase an existing cloud address.
+   val row=JSONObject().put("house",addressDraft.house.trim()).put("town",addressDraft.town.trim()).put("landmark",addressDraft.landmark.trim()).put("postal",addressDraft.postal.trim()).put("address",address)
+   bookingPin?.let{row.put("latitude",it.first).put("longitude",it.second)}
+   request("address",row);return
+  }
   val editor=checkoutPrefs.edit()
   if(rememberAddress){
    editor.putString("savedAddress",address).putString("savedHouse",addressDraft.house.trim()).putString("savedTown",addressDraft.town.trim()).putString("savedLandmark",addressDraft.landmark.trim()).putString("savedPostal",addressDraft.postal.trim())
@@ -294,8 +329,8 @@ class Main:Activity(){
   }else editor.remove("savedAddress").remove("savedLat").remove("savedLng").remove("savedHouse").remove("savedTown").remove("savedLandmark").remove("savedPostal")
   editor.apply()
  }
- fun savedAddressLabel()=checkoutPrefs.getString("savedAddress","").orEmpty()
- private fun readSavedAddress()=ServiceAddress(
+ fun savedAddressLabel()=if(firebaseMode())cloudSavedAddress?.optString("address").orEmpty() else checkoutPrefs.getString("savedAddress","").orEmpty()
+ private fun readSavedAddress()=if(firebaseMode())ServiceAddress(cloudSavedAddress?.optString("house").orEmpty(),cloudSavedAddress?.optString("town").orEmpty(),cloudSavedAddress?.optString("landmark").orEmpty(),cloudSavedAddress?.optString("postal").orEmpty()) else ServiceAddress(
   checkoutPrefs.getString("savedHouse",savedAddressLabel()).orEmpty(),
   checkoutPrefs.getString("savedTown","").orEmpty(),
   checkoutPrefs.getString("savedLandmark","").orEmpty(),
@@ -321,7 +356,7 @@ class Main:Activity(){
   input("PIN code","6-digit PIN code",draft.postal,{draft=draft.copy(postal=it)},true)
  }
 
- private fun savedAddressPin()=Demo.pin(JSONObject().put("latitude",checkoutPrefs.getString("savedLat",null)?.toDoubleOrNull()).put("longitude",checkoutPrefs.getString("savedLng",null)?.toDoubleOrNull()))
+ private fun savedAddressPin()=if(firebaseMode())cloudSavedAddress?.let{Demo.pin(it)} else Demo.pin(JSONObject().put("latitude",checkoutPrefs.getString("savedLat",null)?.toDoubleOrNull()).put("longitude",checkoutPrefs.getString("savedLng",null)?.toDoubleOrNull()))
  private fun preferredPaymentIndex()=paymentKeys.indexOf(checkoutPrefs.getString("preferredPayment","CASH").orEmpty()).takeIf{it in 0 until paymentKeys.lastIndex}?:0
  fun preferredPaymentLabel()=paymentMethods[preferredPaymentIndex()]
  fun managePaymentMethods(){
@@ -336,7 +371,7 @@ class Main:Activity(){
  fun manageAddresses(){
   val saved=savedAddressLabel();val pin=savedAddressPin()
   val wrap=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(12),dp(20),dp(12))}
-  wrap.label("Save one service address on this phone. Use sample data for test bookings.",14)
+  wrap.label(if(firebaseMode())"Save one service address to your private Firebase account. Test bookings only." else "Save one service address on this phone. Use sample data for test bookings.",14)
   var draft=readSavedAddress().let{if(saved.isBlank())it.copy(town=explore.prefs.getString("area","").orEmpty()) else it}
   wrap.addressInputs(draft){draft=it}
   wrap.label("Map coordinates (optional)",14,true)
@@ -360,11 +395,11 @@ class Main:Activity(){
    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
     val value=runCatching{draft.validated()}.getOrElse{notice(it.message?:"Check the service address");return@setOnClickListener}
     if(!validPin())notice("Enter valid coordinates or leave both blank")
-    else{address=value;addressDraft=draft;bookingPin=enteredPin();rememberAddress=true;saveServiceAddress();dialog.dismiss();notice("Address saved on this phone");render()}
+    else{address=value;addressDraft=draft;bookingPin=enteredPin();rememberAddress=true;saveServiceAddress();dialog.dismiss();if(!firebaseMode())notice("Address saved on this phone");render()}
    }
    if(saved.isNotBlank())dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
     AlertDialog.Builder(this).setTitle("Remove saved address?").setMessage("This does not change existing bookings.").setNegativeButton("Cancel",null).setPositiveButton("Remove"){_,_->
-     address="";addressDraft=ServiceAddress();bookingPin=null;rememberAddress=false;saveServiceAddress();dialog.dismiss();render()
+     address="";addressDraft=ServiceAddress();bookingPin=null;rememberAddress=false;if(firebaseMode())request("address",JSONObject().put("remove",true)) else saveServiceAddress();dialog.dismiss();render()
     }.show()
    }
   }
@@ -412,7 +447,7 @@ class Main:Activity(){
   if(partner)root.panel(true).apply{
    label(if(partner)"Rural Partner" else "Rural Company",22,true,true)
    btn("Account"){accountAuth.open()}
-   btn(if(url=="")"Demo" else "Server"){tab="Connect";render()}
+   btn(if(firebaseMode())"Cloud" else if(url=="")"Demo" else "Server"){tab="Connect";render()}
   }
   val scroll=ScrollView(this);scroll.isVerticalScrollBarEnabled=false;scroll.setBackgroundColor(if(custom)Color.WHITE else cream);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   page=LinearLayout(this);page.orientation=1;scroll.addView(page)
@@ -432,28 +467,44 @@ class Main:Activity(){
    }
   }else with(page){
    if(!partner)setPadding(dp(16),dp(12),dp(16),dp(12))
-   if(url.isBlank())label("On-device demo  •  Use sample data only",13)
+   label(if(firebaseMode())"Firebase cloud test bookings  •  No real payment or dispatch" else if(url.isBlank())"On-device demo  •  Use sample data only" else "Test server",13)
    when(tab){
     "Connect"->{
-     label("Test connection",26,true)
+     label("Booking connection",26,true)
+     label(bookingModeLabel(),18,true)
+     if(accountAuth.cloudIdentity()!=null)btn("Use Firebase cloud bookings"){selectLocalMode(false)}
+     else btn("Sign in for cloud bookings"){accountAuth.open()}
+     btn("Use local demo on this phone"){selectLocalMode(true)}
+     label("Optional development server",16,true)
      label("Leave blank for two apps on this phone. Server mode needs a shared HTTPS address and your role key. Settings last for this session.")
      val host=field("HTTPS server",url)
      val token=field("Role key",key);token.inputType=129
      btn("Apply"){
       val u=host.text.toString().trim().trimEnd('/')
       if(u!=""&&!u.startsWith("https://"))notice("Use HTTPS")
-      else{url=u;key=token.text.toString();verified=false;coupon="";cart.clear();data=Demo.initial();tab=if(partner)"Jobs" else "Home";render();request()}
+      else{url=u;key=token.text.toString();localOverride=u.isBlank();accountSessionChanged();verified=false;coupon="";cart.clear();data=Demo.initial();tab=if(partner)"Jobs" else "Home";render();request()}
      }
     }
     "Jobs"->{
      panel(true).apply{label(if(partner)"Work queue" else "My bookings",24,true,true);btn("Refresh"){request()}}
      label("Status updates every 15 seconds",13)
+     if(partner&&!firebaseMode()&&url.isBlank())btn("Sign in for cloud jobs"){accountAuth.open()}
+     if(partner&&firebaseMode()&&!data.optBoolean("partnerApproved")){
+      panel(box=true).apply{
+       label("Partner approval required",20,true)
+       label("An administrator must approve your Firebase partner account before cloud jobs become visible.",14)
+       label("Partner ID: "+(cloudIdentity()?.uid?:""),13)
+       btn("Copy partner ID"){cloudIdentity()?.uid?.let{getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("Partner ID",it));notice("Partner ID copied")}}
+       if(!data.optBoolean("partnerRequested"))btn("Request partner access"){request("partnerAccess")}
+       else label("Access request pending approval",15,true)
+      }
+     }
      if(partner){
       val active=(0 until jobs.length()).count{jobs.getJSONObject(it).optString("status") in listOf("OPEN","ACCEPTED","STARTED")}
       label(if(active==0)"No active visits. New requests appear here." else "$active active booking"+(if(active==1)"" else "s"),15,true)
       label("Accept a request to reveal the customer and open directions.",13)
      }
-     if(jobs.length()==0)label(if(partner)"Install the customer app on this phone and book a service, then refresh." else "Your first booking will appear here.")
+     if(jobs.length()==0)label(if(partner&&firebaseMode())"New cloud requests appear here after partner approval." else if(partner)"Install the customer app on this phone and book a service, then refresh." else "Your first booking will appear here.")
      val ordered=(jobs.length()-1 downTo 0).map{jobs.getJSONObject(it)}.let{entries->
       if(partner)entries.sortedBy{when(it.optString("status")){"STARTED"->0;"ACCEPTED"->1;"OPEN"->2;else->3}} else entries
      }
@@ -560,6 +611,7 @@ class Main:Activity(){
       panel(box=true).apply{label("Service address",18,true);label(savedAddressLabel().ifBlank{"No saved service address yet"},14);btn(if(savedAddressLabel().isBlank())"Add service address" else "Change service address"){manageAddresses()}}
       val pref=CheckBox(this@Main).apply{text="Avoid calling before arrival";isChecked=noCall;setOnCheckedChangeListener{_,checked->noCall=checked;saveCart()}}
       addView(pref)
+      if(!firebaseMode()&&url.isBlank()&&accountAuth.cloudIdentity()==null)btn("Sign in for cloud booking"){accountAuth.open()}
       label("Next: address, appointment, payment method and review. No actual payment or SMS.",14)
       label("Cancellation: cancel from Bookings before a partner accepts.",14)
      }else{
@@ -618,7 +670,7 @@ class Main:Activity(){
          btn("Preview in Google Maps"){openMap(address,bookingPin,false)}
          if(bookingPin!=null)btn("Remove map pin"){bookingPin=null;render()}
         }
-        addView(CheckBox(this@Main).apply{text="Remember this address on this phone";isChecked=rememberAddress;setOnCheckedChangeListener{_,checked->rememberAddress=checked}})
+        addView(CheckBox(this@Main).apply{text=if(firebaseMode())"Save address to my Firebase account" else "Remember this address on this phone";isChecked=rememberAddress;setOnCheckedChangeListener{_,checked->rememberAddress=checked}})
         root.panel(box=true).apply{with(explore){action(if(editFromReview)"Save address" else "Continue to schedule"){
          address=runCatching{addressDraft.validated()}.getOrElse{notice(it.message?:"Check the address");return@action}
          val details=runCatching{Demo.bookingContact(bookingName,bookingMobile)}.getOrElse{notice(it.message?:"Check booking contact");return@action}
@@ -703,7 +755,7 @@ class Main:Activity(){
         root.panel(box=true).apply{with(explore){action("Confirm test booking · ₹"+due){
          if(runCatching{addressDraft.validated()}.isFailure){checkoutEdit(0);notice("Enter a complete service address")}
          else if(runCatching{Demo.bookingContact(bookingName,bookingMobile)}.isFailure){checkoutEdit(0);notice("Check booking contact details")}
-         else{bookingError="";request("jobs",JSONObject().put("id",UUID.randomUUID().toString()).put("customerName",bookingName.trim()).put("customerMobile",bookingMobile).put("address",address.trim()).put("cart",JSONObject(cart.filterValues{it>0}.mapKeys{it.key.toString()})).put("slot",dates()[dateIndex]+"T"+times[timeIndex]).put("coupon",coupon).put("noCall",noCall).put("payment",Demo.paymentMode(paymentKeys[payIndex])).put("paymentMethod",paymentKeys[payIndex]).apply{bookingPin?.let{put("latitude",it.first);put("longitude",it.second)}})}
+         else{bookingError="";request("jobs",JSONObject().put("id",if(firebaseMode()){if(pendingBookingId.isBlank())pendingBookingId=UUID.randomUUID().toString();pendingBookingId}else UUID.randomUUID().toString()).put("customerName",bookingName.trim()).put("customerMobile",bookingMobile).put("address",address.trim()).put("cart",JSONObject(cart.filterValues{it>0}.mapKeys{it.key.toString()})).put("slot",dates()[dateIndex]+"T"+times[timeIndex]).put("coupon",coupon).put("noCall",noCall).put("payment",Demo.paymentMode(paymentKeys[payIndex])).put("paymentMethod",paymentKeys[payIndex]).apply{bookingPin?.let{put("latitude",it.first);put("longitude",it.second)}})}
         }}}
        }
        else->label("Return to the cart to continue.",14)
@@ -721,7 +773,7 @@ class Main:Activity(){
       label(booked.getString("slot").replace("T","  "))
       label("₹"+booked.getInt("total"),20,true)
      }
-     label("The partner test app can now accept your booking. No real visit or payment will take place.",14)
+     label(if(firebaseMode())"An approved Rural Partner on another phone can now accept this cloud test booking. No real visit or payment will take place." else "The partner test app can now accept your booking. No real visit or payment will take place.",14)
      with(explore){action("View bookings"){tab="Jobs";render();request()}}
      btn("Continue shopping"){tab="Home";render()}
     }
@@ -733,7 +785,7 @@ class Main:Activity(){
    btn("Check for updates",true){updater.check()}
   }else if(tab=="AcOptions")explore.acOptionFooter(root)
   else if(tab !in listOf("Checkout","Confirmation")){
-   if(tab=="Cart"&&total>0)with(explore){root.box{pad(14,8);action(if(verified)"Continue to checkout · Address and slot" else "Continue with mobile"){beginCheckout()}}}
+   if(tab=="Cart"&&total>0)with(explore){root.box{pad(14,8);action(if(firebaseMode()||verified)"Continue to checkout · Address and slot" else "Continue with mobile"){beginCheckout()}}}
    explore.bottom(root,total)
   }
   setContentView(root)

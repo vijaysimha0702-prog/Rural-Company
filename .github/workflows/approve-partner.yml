@@ -1,0 +1,24 @@
+name: Approve Rural Partner
+on:
+  workflow_dispatch:
+    inputs:
+      uid:
+        description: 'Firebase partner ID copied from the pending application'
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  approve:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Approve matching partner application
+        env:
+          RC_PARTNER_UID: ${{ inputs.uid }}
+          RC_FIREBASE_DATABASE_URL: ${{ vars.RC_FIREBASE_DATABASE_URL || 'https://rural-company-78e5c-default-rtdb.asia-southeast1.firebasedatabase.app' }}
+          FIREBASE_RELEASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_RELEASE_SERVICE_ACCOUNT }}
+        run: |
+          python3 -m pip install --quiet google-auth requests
+          python3 scripts/approve-partner.py
