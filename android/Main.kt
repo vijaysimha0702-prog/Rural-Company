@@ -193,7 +193,6 @@ class Main:Activity(){
   val y=if(partner)dp(10) else 0
   @Suppress("DEPRECATION")
   if(android.os.Build.VERSION.SDK_INT<35)window.statusBarColor=explore.navy
-  if(android.os.Build.VERSION.SDK_INT>=35)window.insetsController?.setSystemBarsAppearance(if(home)0 else 8,8)
   root.setPadding(x,y,x,y)
   if(android.os.Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener{v,w->
    val bars=w.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
@@ -312,5 +311,14 @@ class Main:Activity(){
    btn("My jobs",true){tab="Jobs";render();request()}
   }else explore.bottom(root,total)
   setContentView(root)
+  // On API 35 the window decor/controller may not exist before setContentView.
+  // Only touch the controller of the attached view, including on subsequent renders.
+  if(android.os.Build.VERSION.SDK_INT>=35)root.post{
+   if(root.isAttachedToWindow){
+    val light=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+    root.windowInsetsController?.setSystemBarsAppearance(if(home)0 else light,light)
+    root.requestApplyInsets()
+   }
+  }
  }
 }
