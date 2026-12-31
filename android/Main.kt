@@ -390,6 +390,7 @@ class Main:Activity(){
        }
        3->{
         label("Check the service, address and time before confirming.",14)
+        if(bookingError.isNotBlank())label("Booking not confirmed: "+bookingError,16,true)
         panel(box=true).apply{
          label("Services",18,true)
          list.forEach{s->val n=cart[s.getInt("id")]?:0;if(n>0)label(s.getString("name")+" × "+n+"  ·  ₹"+n*s.getInt("price"))}
@@ -402,12 +403,12 @@ class Main:Activity(){
         panel(box=true).apply{label("Visit",18,true);label(dates()[dateIndex]+"  ·  "+times[timeIndex]);btn("Edit time"){checkoutEdit(1)}}
         panel(box=true).apply{label("Payment method",18,true);label(paymentMethods[payIndex]);btn("Edit payment"){checkoutEdit(2)}}
         if(url.isNotBlank())label("The test server calculates the final price at booking.",14)
-        if(bookingError.isNotBlank())label("Booking not confirmed: "+bookingError,16,true)
         root.panel(box=true).apply{with(explore){action("Confirm test booking · ₹"+due){
          if(address.trim().length !in 5..200){checkoutEdit(0);notice("Enter a valid sample address")}
          else{bookingError="";request("jobs",JSONObject().put("id",UUID.randomUUID().toString()).put("address",address.trim()).put("cart",JSONObject(cart.filterValues{it>0}.mapKeys{it.key.toString()})).put("slot",dates()[dateIndex]+"T"+times[timeIndex]).put("coupon",coupon).put("payment",when(payIndex){0->"CASH";5->"DECLINE";else->"TEST"}))}
         }}}
        }
+       else->label("Return to the cart to continue.",14)
       }
      }
     }
@@ -426,6 +427,7 @@ class Main:Activity(){
      with(explore){action("View bookings"){tab="Jobs";render();request()}}
      btn("Continue shopping"){tab="Home";render()}
     }
+    else->label("Return to Home or Cart to continue.",14)
    }
   }
   if(partner)root.panel(true).apply{
