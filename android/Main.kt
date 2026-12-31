@@ -28,6 +28,11 @@ class Main:Activity(){
  var key=""
  var busy=false
  var address=""
+ private var bookingPin:Pair<Double,Double>?=null
+ private var rememberAddress=false
+ private var locatingBooking=false
+ private var locationAttempt=0
+ private val paymentKeys=listOf("CASH","UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER","DECLINE")
  var dateIndex=0
  var payIndex=0
  var timeIndex=0
@@ -37,7 +42,7 @@ class Main:Activity(){
  var noCall=false
  var lastBookingId=""
  private val checkoutPrefs by lazy{getSharedPreferences("checkout-draft",0)}
- private val paymentMethods=listOf("Pay after service","UPI · test","Card · test","Wallet · test","Net banking · test","Decline payment · test")
+ private val paymentMethods=listOf("Pay after service (cash)","UPI · test","Google Pay · test","PhonePe · test","Paytm UPI · test","Credit card · test","Debit card · test","Wallet · test","Net banking · test","Pay later / EMI · test","Decline payment · test")
  private val times=listOf("09:00","12:00","16:00")
  private fun dates()=(1L..14L).map{LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(it).toString()}
  private fun restoreCart(){
@@ -62,11 +67,16 @@ class Main:Activity(){
  fun beginCheckout(){
   if(cart.values.none{it>0})return
   if(!verified){verifyDemo();return}
+  if(address.isBlank()){
+   address=checkoutPrefs.getString("savedAddress","").orEmpty()
+   rememberAddress=address.isNotBlank()
+   if(rememberAddress)bookingPin=Demo.pin(JSONObject().put("latitude",checkoutPrefs.getString("savedLat",null)?.toDoubleOrNull()).put("longitude",checkoutPrefs.getString("savedLng",null)?.toDoubleOrNull()))
+  }
   checkoutStep=0;editFromReview=false;bookingError="";tab="Checkout";render()
  }
  private fun checkoutNext(){
   hideKeyboard()
-  checkoutStep=if(editFromReview||checkoutStep in 1..2)3 else 1
+  checkoutStep=if(editFromReview)3 else (checkoutStep+1).coerceAtMost(3)
   editFromReview=false;render()
  }
  private fun checkoutEdit(step:Int){
@@ -75,7 +85,6 @@ class Main:Activity(){
  private fun checkoutBack(){
   hideKeyboard()
   if(editFromReview){editFromReview=false;checkoutStep=3}
-  else if(checkoutStep==3)checkoutStep=1
   else if(checkoutStep>0)checkoutStep--
   else tab="Cart"
   render()
@@ -135,7 +144,7 @@ class Main:Activity(){
  }
  @Deprecated("Legacy Android")
  override fun onBackPressed(){navigateBack()}
- override fun onResume(){super.onResume();updater.onResume();accountAuth.restore();handler.postDelayed(follow,15000);if(!busy&&tab in listOf("Home","Jobs"))request()}
+ override fun onResume(){super.onResume();updater.onResume();handler.postDelayed(follow,15000);if(!busy&&tab in listOf("Home","Jobs"))request()}
  fun remote(path:String,q:JSONObject):JSONObject{
   if(url.isBlank()){
    val res=contentResolver.call(Uri.parse("content://${packageName.substringBeforeLast('.')}.app.demo"),path,q.toString(),null)
@@ -164,7 +173,7 @@ class Main:Activity(){
     runOnUiThread{
      busy=false
      if(path=="jobs"){
-      lastBookingId=q.getString("id");cart.clear();coupon="";bookingError="";tab="Confirmation";saveCart()
+      lastBookingId=q.getString("id");cart.clear();coupon="";bookingError="";address="";bookingPin=null;rememberAddress=false;payIndex=0;tab="Confirmation";saveCart()
       if(url.isNotBlank())render()
      }
      if(path!="state"&&url.isNotBlank())request()
@@ -217,8 +226,64 @@ class Main:Activity(){
  }
  override fun onRequestPermissionsResult(code:Int,permissions:Array<out String>,results:IntArray){
   super.onRequestPermissionsResult(code,permissions,results)
-  if(code==42&&results.firstOrNull()==0)locating?.takeIf{it.isAttachedToWindow}?.let{locate(it)}
-  else notice("Enter your town manually.")
+  if(code==43){
+   if(results.any{it==0}&&tab=="Checkout"&&checkoutStep==0)captureBookingPin()
+   else notice("Location permission not granted. Enter the address manually.")
+  }else if(code==42&&results.firstOrNull()==0)locating?.takeIf{it.isAttachedToWindow}?.let{locate(it)}
+  else if(code==42)notice("Enter your town manually.")
+ }
+ private fun paymentLabel(j:JSONObject):String{
+  val i=paymentKeys.indexOf(j.optString("paymentMethod"))
+  return if(i>=0)paymentMethods[i]+if(j.optString("payment")=="TEST_REFUNDED")" · refunded (test)" else "" else j.optString("payment")
+ }
+ private fun openMap(addr:String,pin:Pair<Double,Double>?,directions:Boolean){
+  if(addr.isBlank()&&pin==null){notice("Enter the service address first");return}
+  try{startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse(Demo.mapUrl(addr,pin,directions))))}
+  catch(e:android.content.ActivityNotFoundException){notice("Install Google Maps or a browser to open the location.")}
+ }
+ private fun captureBookingPin(){
+  if(locatingBooking)return
+  val fine=android.Manifest.permission.ACCESS_FINE_LOCATION
+  val coarse=android.Manifest.permission.ACCESS_COARSE_LOCATION
+  if(checkSelfPermission(fine)!=0&&checkSelfPermission(coarse)!=0){
+   requestPermissions(arrayOf(fine,coarse),43);return
+  }
+  val lm=getSystemService(android.location.LocationManager::class.java)
+  val providers=listOf(android.location.LocationManager.GPS_PROVIDER,android.location.LocationManager.NETWORK_PROVIDER).filter{runCatching{lm.isProviderEnabled(it)}.getOrDefault(false)}
+  if(providers.isEmpty()){notice("Turn on device location or enter the address manually.");return}
+  locatingBooking=true
+  val attempt=++locationAttempt
+  notice("Locating the service address…")
+  val listener=object:android.location.LocationListener{
+   override fun onLocationChanged(p:android.location.Location){
+    if(!locatingBooking||attempt!=locationAttempt)return
+    if(android.os.SystemClock.elapsedRealtimeNanos()-p.elapsedRealtimeNanos>120_000_000_000L)return
+    locatingBooking=false;lm.removeUpdates(this)
+    if(tab=="Checkout"&&checkoutStep==0&&!isFinishing){
+     bookingPin=p.latitude to p.longitude
+     notice("Location captured. Check the pin on Google Maps.");render()
+    }
+   }
+   override fun onStatusChanged(provider:String?,status:Int,extras:Bundle?){}
+   override fun onProviderEnabled(provider:String){}
+   override fun onProviderDisabled(provider:String){}
+  }
+  var active=false
+  for(provider in providers){try{lm.requestLocationUpdates(provider,0L,0f,listener);active=true}catch(_:Exception){}}
+  if(!active){locatingBooking=false;notice("Could not get location. Enter the address manually.");return}
+  window.decorView.postDelayed({
+   if(locatingBooking&&attempt==locationAttempt){locatingBooking=false;lm.removeUpdates(listener);notice("Location timed out. Try again or use your written address.")}
+  },15000)
+ }
+ private fun saveServiceAddress(){
+  val editor=checkoutPrefs.edit()
+  if(rememberAddress){
+   editor.putString("savedAddress",address)
+   val pin=bookingPin
+   if(pin!=null){editor.putString("savedLat",pin.first.toString()).putString("savedLng",pin.second.toString())}
+   else editor.remove("savedLat").remove("savedLng")
+  }else editor.remove("savedAddress").remove("savedLat").remove("savedLng")
+  editor.apply()
  }
  fun verifyDemo(){
   val mobile=EditText(this).apply{inputType=android.text.InputType.TYPE_CLASS_PHONE;setText("9000000000")}
@@ -303,8 +368,15 @@ class Main:Activity(){
       val j=jobs.getJSONObject(i);val status=j.getString("status")
       panel(box=true).apply{
        label((mapOf("OPEN" to "Awaiting partner","ACCEPTED" to "Accepted","STARTED" to "In progress","DONE" to "Completed","CANCELLED" to "Cancelled")[status]?:status)+"   /   "+j.getString("slot").replace("T","  "),14)
-       label(j.getString("items"),18,true);label(j.getString("address"))
-       label("₹"+j.getInt("total")+"  ·  "+j.getString("payment"),16,true)
+       label(j.getString("items"),18,true)
+       if(!partner||status in listOf("ACCEPTED","STARTED","DONE")){
+        label(j.optString("address"))
+        if(partner&&status in listOf("ACCEPTED","STARTED")){
+         label(if(Demo.pin(j)!=null)"Customer map pin available" else "Directions use the written address; confirm the destination.",13)
+         btn("Navigate with Google Maps"){openMap(j.optString("address"),Demo.pin(j),true)}
+        }
+       }else label("Service address available after acceptance",13)
+       label("₹"+j.getInt("total")+"  ·  "+paymentLabel(j),16,true)
        label("Reference: "+j.getString("id").take(8),13)
        label(when(status){"OPEN"->"Waiting for a partner to accept";"ACCEPTED"->"Partner assigned · visit scheduled";"STARTED"->"Work started";"DONE"->"Service complete";"CANCELLED"->"Booking cancelled";else->status},14)
        if(j.optBoolean("noCall"))label("Preference: avoid calling before arrival",13)
@@ -376,7 +448,7 @@ class Main:Activity(){
       }
       val pref=CheckBox(this@Main).apply{text="Avoid calling before arrival";isChecked=noCall;setOnCheckedChangeListener{_,checked->noCall=checked;saveCart()}}
       addView(pref)
-      label("Next: address, appointment and confirm. No actual payment or SMS.",14)
+      label("Next: address, appointment, payment method and review. No actual payment or SMS.",14)
       label("Cancellation: cancel from Bookings before a partner accepts.",14)
      }else{
       with(explore){action("Browse services"){group=-1;term="";go("Services")}}
@@ -389,24 +461,44 @@ class Main:Activity(){
       val discount=if(coupon=="RURAL10")minOf(200,total/10) else 0
       val due=total-discount+DEMO_FEE
       panel(true).apply{btn("Back"){checkoutBack()};label(headers[checkoutStep],22,true,true)}
-      val shownStep=if(checkoutStep>=2)3 else checkoutStep+1
-      label("Step $shownStep of 3",14,true)
-      val progress=ProgressBar(this@Main,null,android.R.attr.progressBarStyleHorizontal).apply{max=3;progress=shownStep}
+      val shownStep=checkoutStep+1
+      label("Step $shownStep of 4",14,true)
+      val progress=ProgressBar(this@Main,null,android.R.attr.progressBarStyleHorizontal).apply{max=4;progress=shownStep}
       addView(progress,LinearLayout.LayoutParams(-1,dp(12)))
       when(checkoutStep){
        0->{
         label("Where should the professional visit?",18,true)
-        label("Enter a sample address or use your selected area. Do not enter personal details.",14)
-        if(address.isBlank())address=explore.prefs.getString("area","").orEmpty()
+        label("Enter the service address, including house number, street, landmark, town and PIN. Use sample details for test bookings.",14)
+        
         val addr=field("House, village or city, PIN",address)
         addr.addTextChangedListener(object:TextWatcher{
          override fun beforeTextChanged(s:CharSequence?,i:Int,n:Int,c:Int){}
          override fun afterTextChanged(s:Editable?){}
          override fun onTextChanged(s:CharSequence?,i:Int,n:Int,c:Int){address=s.toString()}
         })
+        panel(box=true).apply{
+         label("Map location (optional)",18,true)
+         label("A selected pin is shared with the accepting partner. Use GPS only when you are at the service location. Check the destination on Maps.",13)
+         btn("Use current GPS location"){hideKeyboard();captureBookingPin()}
+         label(if(bookingPin==null)"No GPS pin selected" else "Map pin attached · check the destination",14,true)
+         btn("Set map coordinates"){
+          val wrap=LinearLayout(this@Main).apply{orientation=1;setPadding(dp(18),0,dp(18),0)}
+          val lat=wrap.field("Latitude",bookingPin?.first?.toString().orEmpty()).apply{inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED}
+          val lng=wrap.field("Longitude",bookingPin?.second?.toString().orEmpty()).apply{inputType=lat.inputType}
+          val dialog=AlertDialog.Builder(this@Main).setTitle("Enter Google Maps coordinates").setMessage("Use the latitude and longitude of the service address.").setView(wrap).setNegativeButton("Cancel",null).setPositiveButton("Set pin",null).create()
+          dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+           val pin=Demo.pin(JSONObject().put("latitude",lat.text.toString().trim()).put("longitude",lng.text.toString().trim()))
+           if(pin==null)notice("Enter valid latitude and longitude")else{bookingPin=pin;dialog.dismiss();render()}
+          }}
+          dialog.show()
+         }
+         btn("Preview in Google Maps"){openMap(address,bookingPin,false)}
+         if(bookingPin!=null)btn("Remove map pin"){bookingPin=null;render()}
+        }
+        addView(CheckBox(this@Main).apply{text="Remember this address on this phone";isChecked=rememberAddress;setOnCheckedChangeListener{_,checked->rememberAddress=checked}})
         with(explore){action(if(editFromReview)"Save address" else "Continue to schedule"){
          address=addr.text.toString().trim()
-         if(address.length !in 5..200)notice("Enter an address of 5–200 characters")else checkoutNext()
+         if(address.length !in 5..200)notice("Enter an address of 5–200 characters")else{saveServiceAddress();checkoutNext()}
         }}
        }
        1->{
@@ -449,12 +541,12 @@ class Main:Activity(){
         }
         refreshSlots()
         label("Demo availability · final reservation checked when you confirm.",14)
-        with(explore){action(if(editFromReview)"Save visit time" else "Review booking"){
+        with(explore){action(if(editFromReview)"Save visit time" else "Continue to payment"){
          if(!available(dateIndex,timeIndex))notice("Choose an available visit time")else checkoutNext()
         }}
        }
        2->{
-        label("Select a payment method",18,true)
+        label("Select a payment method · ₹"+due,18,true)
         label("Simulation only. No money is collected and no card information is needed.",14)
         val pay=RadioGroup(this@Main).apply{orientation=RadioGroup.VERTICAL}
         paymentMethods.forEachIndexed{i,name->
@@ -475,7 +567,7 @@ class Main:Activity(){
          label("Total ₹"+due,20,true)
          btn("Edit cart"){tab="Cart";render()}
         }
-        panel(box=true).apply{label("Service address",18,true);label(address);btn("Edit address"){checkoutEdit(0)}}
+        panel(box=true).apply{label("Service address",18,true);label(address);label(if(bookingPin!=null)"Map pin attached" else "Written address only",13);btn("Preview in Google Maps"){openMap(address,bookingPin,false)};btn("Edit address"){checkoutEdit(0)}}
         panel(box=true).apply{label("Visit",18,true);label(dates()[dateIndex]+"  ·  "+times[timeIndex]);btn("Edit time"){checkoutEdit(1)}}
         panel(box=true).apply{
          label("Payment method",18,true)
@@ -486,7 +578,7 @@ class Main:Activity(){
         if(url.isNotBlank())label("The test server calculates the final price at booking.",14)
         root.panel(box=true).apply{with(explore){action("Confirm test booking · ₹"+due){
          if(address.trim().length !in 5..200){checkoutEdit(0);notice("Enter a valid sample address")}
-         else{bookingError="";request("jobs",JSONObject().put("id",UUID.randomUUID().toString()).put("address",address.trim()).put("cart",JSONObject(cart.filterValues{it>0}.mapKeys{it.key.toString()})).put("slot",dates()[dateIndex]+"T"+times[timeIndex]).put("coupon",coupon).put("noCall",noCall).put("payment",when(payIndex){0->"CASH";5->"DECLINE";else->"TEST"}))}
+         else{bookingError="";request("jobs",JSONObject().put("id",UUID.randomUUID().toString()).put("address",address.trim()).put("cart",JSONObject(cart.filterValues{it>0}.mapKeys{it.key.toString()})).put("slot",dates()[dateIndex]+"T"+times[timeIndex]).put("coupon",coupon).put("noCall",noCall).put("payment",Demo.paymentMode(paymentKeys[payIndex])).put("paymentMethod",paymentKeys[payIndex]).apply{bookingPin?.let{put("latitude",it.first);put("longitude",it.second)}})}
         }}}
        }
        else->label("Return to the cart to continue.",14)
@@ -500,7 +592,7 @@ class Main:Activity(){
      val booked=(0 until jobs.length()).map{jobs.getJSONObject(it)}.firstOrNull{it.optString("id")==lastBookingId}
      if(booked!=null)panel(box=true).apply{
       label(booked.getString("items"),18,true)
-      label(booked.getString("address"))
+      label(booked.getString("address"));label(paymentLabel(booked),14)
       label(booked.getString("slot").replace("T","  "))
       label("₹"+booked.getInt("total"),20,true)
      }

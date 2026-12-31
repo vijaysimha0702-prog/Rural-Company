@@ -47,15 +47,18 @@ public class App implements CommandLineRunner {
   }
  }
  record Service(int id,String name,int price){}
- record Request(String id,Map<Integer,Integer> cart,String address,String slot,String payment,String coupon,boolean noCall){}
- record Job(String id,String items,String address,String slot,int total,String status,String payment,boolean noCall,Integer rating){}
+ record Request(String id,Map<Integer,Integer> cart,String address,String slot,String payment,String coupon,boolean noCall,Double latitude,Double longitude,String paymentMethod){}
+ record Job(String id,String items,String address,String slot,int total,String status,String payment,boolean noCall,Integer rating,Double latitude,Double longitude,String paymentMethod){}
  List<Service> catalog(){
   return db.query("select * from services order by id",(r,i)->new Service(r.getInt(1),r.getString(2),r.getInt(3)));
  }
  @GetMapping("/state")
  public Map<String,Object> state(@RequestHeader("X-Key") String key){
   auth(key,"ADMIN","CUSTOMER","PARTNER");
-  return Map.of("services",catalog(),"jobs",db.query("select * from jobs order by slot",(r,i)->new Job(r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getInt(5),r.getString(6),r.getString(7),r.getBoolean("no_call"),(Integer)r.getObject("rating"))));
+  return Map.of("services",catalog(),"jobs",db.query("select * from jobs order by slot",(r,i)->{
+   boolean show=!"PARTNER".equals(roles.get(key))||List.of("ACCEPTED","STARTED","DONE").contains(r.getString("status"));
+   return new Job(r.getString(1),r.getString(2),show?r.getString(3):"",r.getString(4),r.getInt(5),r.getString(6),r.getString(7),r.getBoolean("no_call"),(Integer)r.getObject("rating"),show?(Double)r.getObject("latitude"):null,show?(Double)r.getObject("longitude"):null,r.getString("payment_method"));
+  }));
  }
  void check(boolean ok){ if(!ok)throw new ResponseStatusException(BAD_REQUEST); }
  @PostMapping("/jobs")
@@ -65,6 +68,14 @@ public class App implements CommandLineRunner {
   check(q.id()!=null&&q.id().matches("[a-f0-9-]{36}")&&q.cart()!=null&&!q.cart().isEmpty());
   check(q.address()!=null&&q.address().trim().length()>=5&&q.address().length()<=200);
   check("CASH".equals(q.payment())||"TEST".equals(q.payment())||"DECLINE".equals(q.payment()));
+  String method=q.paymentMethod()==null?("TEST".equals(q.payment())?"UPI":q.payment()):q.paymentMethod();
+  check(switch(q.payment()){
+   case "CASH" -> "CASH".equals(method);
+   case "DECLINE" -> "DECLINE".equals(method);
+   case "TEST" -> List.of("UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER").contains(method);
+   default -> false;
+  });
+  check((q.latitude()==null&&q.longitude()==null)||(q.latitude()!=null&&q.longitude()!=null&&Double.isFinite(q.latitude())&&Double.isFinite(q.longitude())&&Math.abs(q.latitude())<=90&&Math.abs(q.longitude())<=180));
   check(q.slot()!=null&&q.slot().matches("[0-9]{4}-[0-9]{2}-[0-9]{2}T(09|12|16):00"));
   try{check(LocalDateTime.parse(q.slot()).isAfter(LocalDateTime.now(ZoneId.of("Asia/Kolkata"))));}
   catch(java.time.DateTimeException ex){throw new ResponseStatusException(BAD_REQUEST);}
@@ -85,7 +96,7 @@ public class App implements CommandLineRunner {
    throw new ResponseStatusException(PAYMENT_REQUIRED);
   }
   try{
-   db.update("insert into jobs(id,items,address,slot,total,status,payment,active_slot,no_call) values(?,?,?,?,?,?,?,?,?)",q.id(),lines.toString(),q.address(),q.slot(),sum,"OPEN",q.payment(),q.slot(),q.noCall());
+   db.update("insert into jobs(id,items,address,slot,total,status,payment,active_slot,no_call,latitude,longitude,payment_method) values(?,?,?,?,?,?,?,?,?,?,?,?)",q.id(),lines.toString(),q.address(),q.slot(),sum,"OPEN",q.payment(),q.slot(),q.noCall(),q.latitude(),q.longitude(),method);
   }catch(DuplicateKeyException e){log.warn("Booking conflict id={}",q.id());throw new ResponseStatusException(CONFLICT);}
   log.info("Booked id={} amount={} mode={}",q.id(),sum,q.payment());
   return Map.of("id",q.id(),"total",sum);

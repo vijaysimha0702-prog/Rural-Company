@@ -12,6 +12,34 @@ object Demo {
   }
   return JSONObject().put("services",services).put("jobs",JSONArray())
  }
+ fun paymentMode(method:String)=when(method){
+  "CASH"->"CASH";"DECLINE"->"DECLINE"
+  "UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER"->"TEST"
+  else->error("Unknown payment method")
+ }
+ fun pin(q:JSONObject):Pair<Double,Double>?{
+  val lat=q.optDouble("latitude");val lng=q.optDouble("longitude")
+  return if(lat.isFinite()&&lng.isFinite()&&lat in -90.0..90.0&&lng in -180.0..180.0)lat to lng else null
+ }
+ fun mapUrl(address:String,pin:Pair<Double,Double>?,directions:Boolean):String{
+  val target=pin?.let{"${it.first},${it.second}"}?:address.trim()
+  val encoded=java.net.URLEncoder.encode(target,"UTF-8")
+  return if(directions)"https://www.google.com/maps/dir/?api=1&destination=$encoded&travelmode=driving&dir_action=navigate"
+   else "https://www.google.com/maps/search/?api=1&query=$encoded"
+ }
+ // Partner sees no service address until acceptance. Never mutate persisted jobs.
+ fun visibleState(state:JSONObject,partner:Boolean):JSONObject{
+  if(!partner)return state
+  val copy=JSONObject(state.toString())
+  val jobs=copy.getJSONArray("jobs")
+  for(i in 0 until jobs.length()){
+   val j=jobs.getJSONObject(i)
+   if(j.optString("status") !in listOf("ACCEPTED","STARTED","DONE")){
+    j.put("address","");j.remove("latitude");j.remove("longitude")
+   }
+  }
+  return copy
+ }
  fun validSlot(slot:String)=runCatching{
   slot.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}T(09|12|16):00"))&&LocalDateTime.parse(slot)>LocalDateTime.now(ZoneId.of("Asia/Kolkata"))
  }.getOrDefault(false)
@@ -26,7 +54,13 @@ object Demo {
     val slot=q.getString("slot")
     require(validSlot(slot))
     require(all.none{it.getString("id")==q.getString("id") || (it.getString("slot")==slot && it.getString("status")!="CANCELLED")}){"Slot taken. Choose another time."}
-    require(q.getString("payment")!="DECLINE"){"Test payment declined"}
+    val mode=q.getString("payment")
+    require(mode in listOf("CASH","TEST","DECLINE"))
+    val method=q.optString("paymentMethod",if(mode=="TEST")"UPI" else mode)
+    require(paymentMode(method)==mode)
+    require((q.isNull("latitude")&&q.isNull("longitude"))||pin(q)!=null){"Invalid service location"}
+    require(mode!="DECLINE"){"Test payment declined"}
+    q.put("paymentMethod",method)
     require(q.getString("address").trim().length in 5..200)
     var total=0
     val cart=q.getJSONObject("cart")
