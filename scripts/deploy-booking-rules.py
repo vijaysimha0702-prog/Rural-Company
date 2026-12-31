@@ -38,8 +38,14 @@ for line in Path("src/main/resources/catalog.tsv").read_text().splitlines():
     services[cols[0]]={"id":int(cols[0]),"name":cols[3],"price":int(cols[4])}
 r=requests.get(base+"/services.json",headers=headers,timeout=25)
 r.raise_for_status()
-existing=r.json() or {}
-if not isinstance(existing,dict):
+existing=r.json()
+# RTDB serializes densely populated numeric keys as a JSON array.
+# Preserve every non-null entry and patch only absent numeric keys.
+if existing is None:
+    existing={}
+elif isinstance(existing,list):
+    existing={str(index): value for index,value in enumerate(existing) if value is not None}
+if not isinstance(existing,dict) or any(not key.isdecimal() or not isinstance(value,dict) for key,value in existing.items()):
     raise SystemExit("Unexpected catalogue structure")
 missing={key: value for key,value in services.items() if key not in existing}
 if missing:
