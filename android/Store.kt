@@ -9,7 +9,7 @@ class Store:ContentProvider(){
  @Synchronized override fun call(method:String,arg:String?,extras:Bundle?):Bundle {
   val ctx=context!!
   val partner=Binder.getCallingUid()!=Process.myUid()
-  if(partner && (callingPackage!="com.ruralcompany.preview.partner" ||
+  if(partner && (callingPackage!="${ctx.packageName.substringBeforeLast('.')}.partner" ||
     ctx.packageManager.checkSignatures(Binder.getCallingUid(),Process.myUid())!=0)) throw SecurityException()
   val prefs=ctx.getSharedPreferences("demo",0)
   val current=prefs.getString("state",null)?.let{JSONObject(it)}?:Demo.initial()

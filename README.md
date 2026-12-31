@@ -1,15 +1,15 @@
-# Rural Company 1.2.1-preview
+# Rural Company 1.2.2-test
 
 A home services prototype for a single test customer, partner and operator. Use invented addresses only. No real money, service dispatch, identity verification or SMS is involved.
 
 ## Try it on one Android phone
 
-1. Preview installs separately and does not import data from earlier builds. Install both test APKs from the same build on Android 8 or newer. Open Rural Company first. The default is on-device demo. Open Account to change connection settings.
+1. CI test releases install separately and do not import data from earlier builds. Download both individual APK assets from the same GitHub prerelease. Install both test APKs from the same build on Android 8 or newer. Open Rural Company first. The default is on-device demo. Open Account to change connection settings.
 2. Search for Water pump, tap Add, open Cart, try RURAL10, use the sample mobile and the displayed test code, enter a sample address and choose a future slot. Try the decline option, then book with test success.
 3. Open Rural Partner and refresh. Accept, start and complete the job. Each action requires confirmation. Return to Rural Company and refresh Bookings.
 4. Create a different booking and cancel before acceptance to see TEST_REFUNDED. A time slot is exclusive to one booking across the demo.
 
-The customer app stores demo data locally. Clearing its app data removes demo records. Partner access checks app identity and signing certificate. Server mode is separate and does not sync local records. The two apps use the same test key within a build. Fresh CI runs generate new keys. Reinstalling may erase demo data. Do not use these keys for public distribution.
+The customer app stores demo data locally. Clearing its app data removes demo records. Partner access checks app identity and signing certificate. Server mode is separate and does not sync local records. The two apps use the same test key within a build. Fresh CI runs generate new keys and distinct package IDs, so installs can coexist without signature conflicts or deleting older demo records. This does not migrate data or provide seamless updates. Do not use these keys for public distribution.
 
 ## Backend and dashboard
 
@@ -25,7 +25,7 @@ Run python tests/api.py against a fresh, isolated database only. It creates book
 
 ## Limits
 
-This is an early booking workflow. Individual user accounts, OTP, partner vetting, routing, real payment processing, live location, push, full translations, production signing and warranty workflows remain out of scope for this build. Test payments are state changes only. Price changes between cart and submission use the server price. No emulator or device test is included.
+This is an early booking workflow. Individual user accounts, OTP, partner vetting, routing, real payment processing, live location, push, full translations, production signing and warranty workflows remain out of scope for this build. Test payments are state changes only. Price changes between cart and submission use the server price. CI tests the actual APKs on Android API 30 and 35 before publishing a test prerelease; physical device testing remains necessary.
 
 ### Test build 1.2
 

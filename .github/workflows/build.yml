@@ -2,6 +2,9 @@ name: Rural Company
 on: [push, workflow_dispatch]
 permissions:
   contents: read
+env:
+  RC_PACKAGE_PREFIX: com.ruralcompany.test.r${{ github.run_id }}a${{ github.run_attempt }}
+  RC_BUILD_LABEL: Test-${{ github.run_number }}-${{ github.run_attempt }}
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -45,11 +48,18 @@ jobs:
           name: RuralCompany-test
           path: |
             out/Rural*.apk
+            out/package-prefix.txt
             target/*.jar
             server.log
   preview-install:
     runs-on: ubuntu-latest
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    env:
+      ANDROID_TEST_API: ${{ matrix.api }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -57,12 +67,31 @@ jobs:
           name: RuralCompany-test
           path: .
       - name: Check freshly built Android APKs on an emulator
-        timeout-minutes: 9
+        timeout-minutes: 15
         run: |
           sudo chown "$(id -un)" /dev/kvm
           bash tests/android-smoke.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Android-screens
+          name: Android-screens-api-${{ matrix.api }}
           path: screens/
+  publish-test-apks:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    needs: [build, preview-install]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: RuralCompany-test
+          path: .
+      - name: Publish only tested APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="test-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          sha256sum out/RuralCompany.apk out/RuralPartner.apk > SHA256SUMS.txt
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Rural Company test build ${GITHUB_RUN_NUMBER}" --prerelease --notes "Demo-only APKs tested on Android API 30 and 35. Install both from this release. This build uses its own package IDs and does not overwrite older preview data. Not a production release." out/RuralCompany.apk out/RuralPartner.apk SHA256SUMS.txt

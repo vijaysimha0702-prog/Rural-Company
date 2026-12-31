@@ -1,4 +1,5 @@
-import re,subprocess,time,xml.etree.ElementTree as ET
+import os,re,subprocess,time,xml.etree.ElementTree as ET
+package_prefix=os.environ.get('RC_PACKAGE_PREFIX','com.ruralcompany.preview')
 def adb(*args):
  return subprocess.check_output(['adb',*args])
 def find(text):
@@ -59,14 +60,14 @@ adb('shell','input','swipe','540','1550','540','390','500')
 click('Book test visit')
 find('Awaiting partner')
 screenshot('confirmed')
-adb('shell','am','start','-W','-n','com.ruralcompany.preview.partner/rc.Main')
+adb('shell','am','start','-W','-n',f'{package_prefix}.partner/rc.Main')
 find('Accept job')
 screenshot('partner')
 for step in ['Accept job','Start work','Complete']:
  click(step)
  exact_button('Confirm')
 find('Completed')
-adb('shell','am','start','-W','-n','com.ruralcompany.preview.app/rc.Main')
+adb('shell','am','start','-W','-n',f'{package_prefix}.app/rc.Main')
 click('Bookings')
 find('Completed')
 screenshot('complete')

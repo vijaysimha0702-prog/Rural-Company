@@ -2,6 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p out/kt out/res/drawable
+package_prefix=${RC_PACKAGE_PREFIX:-com.ruralcompany.preview}
+[[ "$package_prefix" =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ ]] || { echo "Invalid package prefix" >&2; exit 1; }
+build_label=${RC_BUILD_LABEL:-Preview}
+[[ "$build_label" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "Invalid build label" >&2; exit 1; }
 kt=${KT_DIR:-$PWD/out/kt}
 bt=${BT_DIR:-$ANDROID_HOME/build-tools/35.0.0}
 api=${API_JAR:-$ANDROID_HOME/platforms/android-35/android.jar}
@@ -16,6 +20,7 @@ compile -cp "$kt/kotlin-stdlib.jar:$api" android/*.kt -d out/app.jar
 "$bt/d8" --min-api 26 --lib "$api" --output out out/app.jar "$kt/kotlin-stdlib.jar"
 cp -R android/res/. out/res/
 cd out
+printf '%s\n' "$package_prefix" > package-prefix.txt
 mkdir -p res/drawable
 test -f demo.p12 || keytool -genkeypair -keystore demo.p12 -alias rc -keyalg RSA -validity 3650 -storepass android -dname 'CN=Rural Company Test'
 cat >res/drawable/icon.xml <<'XML'
@@ -26,14 +31,14 @@ cat >res/drawable/icon.xml <<'XML'
 </vector>
 XML
 for role in app partner; do
- name="RuralCompany";label="Rural Company Preview";provider='<provider android:name="rc.Store" android:authorities="com.ruralcompany.preview.app.demo" android:exported="true"/>'
- if [ "$role" = partner ];then name=RuralPartner;label="Rural Partner Preview";provider="";fi
+ name="RuralCompany";label="Rural Company $build_label";provider="<provider android:name=\"rc.Store\" android:authorities=\"$package_prefix.app.demo\" android:exported=\"true\"/>"
+ if [ "$role" = partner ];then name=RuralPartner;label="Rural Partner $build_label";provider="";fi
  cat >AndroidManifest.xml <<XML
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.ruralcompany.preview.$role" android:versionCode="5" android:versionName="1.2.1-preview">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$package_prefix.$role" android:versionCode="6" android:versionName="1.2.2-test">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-<queries><package android:name="com.ruralcompany.preview.app"/><package android:name="com.ruralcompany.preview.partner"/></queries>
+<queries><package android:name="$package_prefix.app"/><package android:name="$package_prefix.partner"/></queries>
 <application android:label="$label" android:icon="@drawable/icon" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
 $provider
 <activity android:name="rc.Main" android:exported="true" android:windowSoftInputMode="adjustResize">
@@ -44,5 +49,7 @@ XML
  zip -q base.apk classes.dex
  "$bt/zipalign" -f 4 base.apk aligned.apk
  "$bt/apksigner" sign --ks demo.p12 --ks-pass pass:android --out "$name.apk" aligned.apk
- "$bt/apksigner" verify --verbose "$name.apk"
+ "$bt/zipalign" -c 4 "$name.apk"
+ "$bt/apksigner" verify --verbose --print-certs "$name.apk"
+ "$bt/aapt" dump badging "$name.apk" | sed -n '1p'
 done
