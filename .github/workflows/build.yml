@@ -113,6 +113,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Test strictly reviewed rule migrations
+        run: python3 tests/rule-migration.py
       - name: Validate authenticated booking rules with Firebase emulator
         run: |
           npm install --prefix /tmp/rc-firebase-test --no-audit --no-fund firebase-tools@14.16.0 @firebase/rules-unit-testing@4.0.1 firebase@11.6.1
@@ -163,4 +165,5 @@ jobs:
         run: |
           python3 -m pip install --quiet google-auth requests
           python3 tests/publish_release.py
+
 

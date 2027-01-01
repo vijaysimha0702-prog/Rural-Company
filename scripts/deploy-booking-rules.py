@@ -4,6 +4,7 @@ from pathlib import Path
 import requests
 from google.oauth2 import service_account
 from google.auth.transport.requests import Request
+from booking_rule_migration import merge_rules
 
 base=os.environ["RC_FIREBASE_DATABASE_URL"].rstrip("/")
 if base!="https://rural-company-78e5c-default-rtdb.asia-southeast1.firebasedatabase.app":
@@ -31,11 +32,11 @@ legacy["liveBookingQueue"]=json.loads(json.dumps(expected["liveBookingQueue"]))
 legacy["liveBookingQueue"]["$id"][".write"]=legacy["liveBookingQueue"]["$id"][".write"].replace("(!root.child('liveSettings').child('enabled').exists() || root.child('liveSettings').child('enabled').val() == true)","root.child('liveSettings').child('enabled').val() == true")
 legacy["liveSettings"]=json.loads(json.dumps(expected["liveSettings"]))
 legacy["liveSettings"][".validate"]="newData.hasChildren(['enabled','readyPartnerUid']) && newData.child('readyPartnerUid').isString() && ((newData.child('enabled').val() == false && newData.child('readyPartnerUid').val() == '') || (newData.child('enabled').val() == true && root.child('partners').child(newData.child('readyPartnerUid').val()).val() == true))"
-for name in ("bookingQueue","bookingDetails","partners","partnerApplications","addresses","services","admins","upiConfig","upiClaims","upiVerifiedRefs","liveSettings","liveBookingQueue","liveBookingDetails","liveUpiConfig","liveUpiClaims","liveUpiVerifiedRefs"):
-    previous=current["rules"].get(name)
-    if previous is not None and previous!=expected[name] and previous!=legacy.get(name):
-        raise SystemExit("Existing cloud rule differs: "+name+". Admin review required.")
-    current["rules"][name]=expected[name]
+# Exact, repository-reviewed predecessor snapshots allow the advance and grouped
+# payment migrations without accepting unexpected production edits.
+predecessors=json.loads(Path("scripts/booking-rule-predecessors.json").read_text())
+names=("bookingQueue","bookingDetails","partners","partnerApplications","addresses","services","admins","upiConfig","upiClaims","upiVerifiedRefs","liveSettings","liveBookingQueue","liveBookingDetails","liveUpiConfig","liveUpiClaims","liveUpiVerifiedRefs")
+current=merge_rules(current,expected,legacy,predecessors,names)
 response=requests.put(url,headers=headers,json=current,timeout=25)
 response.raise_for_status()
 verified=requests.get(url,headers=headers,timeout=25)
@@ -61,4 +62,3 @@ if missing:
     r=requests.patch(base+"/services.json",headers=headers,json=missing,timeout=25)
     r.raise_for_status()
 print("Firebase booking rules verified; missing catalogue entries added",len(missing))
-
