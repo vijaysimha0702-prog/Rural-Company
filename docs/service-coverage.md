@@ -59,3 +59,42 @@ All 31 new tasks use the existing quantity controls, cart, address/slot/payment 
 ## Ongoing process
 
 Hourly: check outstanding CI first; if it fails, fix the root cause. Pick one category or missing subsection, capture facts and evidence, update this log with a dated entry, add services and grouping, test checkout and partner lifecycle. Preserve IDs and data. Existing Firebase catalog rows stay intact; only missing catalogue entries are added by the release pipeline.
+
+## Bengaluru painting audit — 2027-01-02 IST
+
+Source A: https://www.urbancompany.com/bangalore-painting-shp-sku (public indexed catalogue, crawled today). All UC amounts are displayed starting INR prices; location, offers, material and surface choices may change totals. Rural amounts are proposed demo starting estimates only, not validated against current app code or costs. All rows: listing compared; exact options, fees, inclusions/exclusions, implementation and tests pending. Add controls visible, not exercised.
+
+| Subcategory | Package | UC INR | Rural proposed INR | Displayed duration |
+|---|---|---:|---:|---|
+| Walls | 1 wall | 2499 | 2399 | 9 h |
+| Walls | 2+ walls | 3999 | 3799 | 2 d |
+| Room | Bedroom | 5499 | 5299 | 2 d |
+| Room | Living room | 6999 | 6699 | 2 d |
+| Room | Living + dining | 9999 | 9599 | 2 d |
+| Room | Lobby | 3999 | 3799 | 2 d |
+| Room | Kitchen | 3499 | 3299 | 2 d |
+| Room | Bathroom | 2999 | 2899 | 9 h |
+| Room | Storage | 2999 | 2899 | 9 h |
+| Room | Laundry area | 2999 | 2899 | 9 h |
+| Room | Balcony | 3999 | 3799 | 9 h |
+| Exterior | Terrace/exterior | 1999 | 1899 | 9 h |
+| Multiroom | 2 rooms | 9999 | 9599 | 3 d |
+| Multiroom | 3 rooms | 13999 | 13499 | 3 d |
+| Fixtures | Door | 2199 | 2099 | 9 h |
+| Fixtures | Grill | 1999 | 1899 | 3 h |
+| Fixtures | Cabinet | 1999 | 1899 | 3 h |
+| Fixtures | Metal gate | 2499 | 2399 | 9 h |
+| Waterproofing | Wall | 4998 | 4799 | 9 h |
+| Waterproofing | Terrace | 5499 | 5299 | 9 h |
+| Grouting | Tile | 2399 | 2299 | 3 h |
+| Full home | Unfurnished 1 BHK | 12749 | 12299 | 9 h |
+| Full home | Unfurnished 2 BHK | 20499 | 19999 | 3 d |
+| Full home | Unfurnished 3 BHK | 25999 | 24999 | 4 d |
+| Full home | Furnished 1 BHK | 16499 | 15999 | 3 d |
+| Full home | Furnished 2 BHK | 21999 | 20999 | 4 d |
+| Full home | Furnished 3 BHK | 32499 | 30999 | 5 d |
+| Full home | 4 BHK | 43999 | 41999 | 6 d |
+
+Source B: https://www.urbancompany.com/bangalore-painting-rentals (indexed three months ago): wall panel/texture/moulding consultation INR 49, 10 min; proposed Rural demo INR 49. Published process: site survey, itemized quote, schedule, final inspection. Published minimum project above INR 25,000; 35% advance and 65% on completion; cancellation INR 1,000 outside free window. Recheck terms before implementation. No real payments. Source C: https://www.urbancompany.com/bangalore-painting-shp-sku-survey (crawled today): painting consultation INR 49, 60 min; proposed INR 49. Source D: https://www.urbancompany.com/bangalore-painting-shp-fulfilment (crawled yesterday): material/finish options visible, but pricing unit and exact options not verified; do not import as package prices. Wall waterproofing excludes active leaks per source A. Full-home 1–3 BHK scope lists bedrooms, living room, kitchen and corresponding bathrooms. Remaining scope and warranty unverified.
+
+Rural design backlog: separate survey and quote from fixed-price cart; store surface, room count, finish, material scope, quote revisions, customer acceptance, multi-day scheduling and final inspection. Partner sees agreed scope, address, schedule and completion checklist. Test quote changes, authorization, duplicate booking prevention, cancellation and simulated payment only. Actual checkout, partner screens, reviews and availability not verified. Existing CI run 53124800091 succeeded for e8c8d89; no new app tests or release verified for this audit. Keep farm services intact.
