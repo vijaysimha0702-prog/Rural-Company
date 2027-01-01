@@ -65,7 +65,7 @@
           ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000"
         },
         "paymentMethod": {
-          ".validate": "newData.isString() && newData.val().matches(/^(CASH|UPI|GPAY|PHONEPE|PAYTM|CREDIT_CARD|DEBIT_CARD|WALLET|NET_BANKING|PAY_LATER|DIRECT_UPI)$/) && (newData.val() != 'DIRECT_UPI' || data.exists() || root.child('upiConfig').child('enabled').val() == true)"
+          ".validate": "newData.isString() && newData.val().matches(/^(CASH|UPI|GPAY|PHONEPE|PAYTM|CREDIT_CARD|DEBIT_CARD|WALLET|NET_BANKING|PAY_LATER|CRED|SAMSUNG_PAY|AMAZON_PAY_WALLET|MOBIKWIK_WALLET|LAZYPAY|DIRECT_UPI)$/) && (newData.val() != 'DIRECT_UPI' || data.exists() || root.child('upiConfig').child('enabled').val() == true)"
         },
         "payment": {
           ".validate": "newData.isString() && newData.val().matches(/^(CASH|TEST|TEST_REFUNDED)$/) && ((newData.val() == 'CASH' && (newData.parent().child('paymentMethod').val() == 'CASH' || newData.parent().child('paymentMethod').val() == 'DIRECT_UPI')) || (newData.val() != 'CASH' && newData.parent().child('paymentMethod').val() != 'CASH' && newData.parent().child('paymentMethod').val() != 'DIRECT_UPI'))"

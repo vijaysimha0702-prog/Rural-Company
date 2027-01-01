@@ -83,7 +83,7 @@ public class App implements CommandLineRunner {
   check(switch(q.payment()){
    case "CASH" -> "CASH".equals(method);
    case "DECLINE" -> "DECLINE".equals(method);
-   case "TEST" -> List.of("UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER").contains(method);
+   case "TEST" -> List.of("UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER","CRED","SAMSUNG_PAY","AMAZON_PAY_WALLET","MOBIKWIK_WALLET","LAZYPAY").contains(method);
    default -> false;
   });
   check((q.latitude()==null&&q.longitude()==null)||(q.latitude()!=null&&q.longitude()!=null&&Double.isFinite(q.latitude())&&Double.isFinite(q.longitude())&&Math.abs(q.latitude())<=90&&Math.abs(q.longitude())<=180));
@@ -151,4 +151,3 @@ public class App implements CommandLineRunner {
   log.info("Price change service={} price={}",id,price);
  }
 }
-

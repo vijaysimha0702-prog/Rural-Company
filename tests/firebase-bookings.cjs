@@ -75,7 +75,7 @@ const { ref, set, get, update, query, orderByChild, equalTo, serverTimestamp, ru
   await assertSucceeds(update(ref(customer,q2),{status:'CANCELLED',payment:'TEST_REFUNDED',cancelledAt:serverTimestamp(),updatedAt:serverTimestamp()}));
   await assertFails(update(ref(partner,q2),{status:'ACCEPTED',partnerUid:'partner',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
   // Every supported mock method stays in the test queue, persists and is visible to an approved partner.
-  for(const [i,method] of ['UPI','GPAY','PHONEPE','PAYTM','CREDIT_CARD','DEBIT_CARD','WALLET','NET_BANKING','PAY_LATER','CASH'].entries()){
+  for(const [i,method] of ['UPI','GPAY','PHONEPE','PAYTM','CREDIT_CARD','DEBIT_CARD','WALLET','NET_BANKING','PAY_LATER','CRED','SAMSUNG_PAY','AMAZON_PAY_WALLET','MOBIKWIK_WALLET','LAZYPAY','CASH'].entries()){
    const mid='00000000-0000-4000-8000-'+String(100+i).padStart(12,'0');
    const mq='bookingQueue/'+mid, md='bookingDetails/'+mid;
    const mode=method==='CASH'?'CASH':'TEST';

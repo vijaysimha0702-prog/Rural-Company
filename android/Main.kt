@@ -87,13 +87,13 @@ class Main:Activity(){
    label("Direct UPI collection",20,true)
    val config=state.optJSONObject("upiConfig")?:JSONObject()
    label(if(config.optBoolean("enabled"))"Enabled for completed live visits" else "Disabled",14,true)
-   label(if(config.optBoolean("enabled")&&config.optBoolean("advanceEnabled"))"PhonePe checkout enabled" else "PhonePe checkout disabled",14,true)
+   label(if(config.optBoolean("enabled")&&config.optBoolean("advanceEnabled"))"UPI advance checkout enabled" else "UPI advance checkout disabled",14,true)
    label(config.optString("vpa").ifBlank{"Receiving UPI ID not configured"},14)
    btn("Configure UPI recipient"){
     val form=LinearLayout(this@Main).apply{orientation=1;setPadding(dp(18),dp(8),dp(18),dp(8))}
     val vpa=form.field("Receiving UPI ID",config.optString("vpa"))
     val enabled=CheckBox(this@Main).apply{text="Enable real UPI collection after service";isChecked=config.optBoolean("enabled")};form.addView(enabled)
-    val advance=CheckBox(this@Main).apply{text="Enable PhonePe advance at checkout";isChecked=config.optBoolean("advanceEnabled")};form.addView(advance)
+    val advance=CheckBox(this@Main).apply{text="Enable UPI advance at checkout";isChecked=config.optBoolean("advanceEnabled")};form.addView(advance)
     val dialog=AlertDialog.Builder(this@Main).setTitle("Payment recipient").setMessage("Enable only for real services, after confirming your bank accepts business UPI transfers. Advance checkout requires a manual refund process for cancelled or unassigned visits. Verify the actual bank credit. Never change the recipient while payments are outstanding.").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
     dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
      val value=vpa.text.toString().trim()
@@ -168,6 +168,8 @@ class Main:Activity(){
  private var activeCloudUid:String?=null
  private var pendingBookingId=""
  private var openAdvanceAfterSave=""
+ private var openAdvancePackageAfterSave:String?=null
+ private var selectedUpiPackage:String?=null
  private var cloudSavedAddress:JSONObject?=null
  fun firebaseMode()=url.isBlank()&&!localOverride&&accountAuth.cloudIdentity()!=null
  fun bookingModeLabel()=if(liveMode())"Live bookings" else if(firebaseMode())"Cloud test bookings" else if(url.isBlank())"On-device demo" else "Test server"
@@ -175,7 +177,7 @@ class Main:Activity(){
  fun accountSessionChanged(){
   val uid=cloudIdentity()?.uid
   if(uid==activeCloudUid)return
-  activeCloudUid=uid;openAdvanceAfterSave="";data=Demo.initial();cloudSavedAddress=null;address="";addressDraft=ServiceAddress();bookingPin=null
+  activeCloudUid=uid;openAdvanceAfterSave="";openAdvancePackageAfterSave=null;selectedUpiPackage=null;data=Demo.initial();cloudSavedAddress=null;address="";addressDraft=ServiceAddress();bookingPin=null
   bookingName="";bookingMobile="";rememberAddress=false;pendingBookingId="";verified=false
   adminUid="";adminState=null;adminBusy=false;adminError=""
   if(tab=="Admin")tab="Account"
@@ -184,7 +186,7 @@ class Main:Activity(){
  }
  private fun selectLocalMode(local:Boolean,live:Boolean=true){
   if(busy){notice("Wait for the current request");return}
-  liveSelected=live;pendingBookingId="";payIndex=0;bookingFilter=0
+  liveSelected=live;pendingBookingId="";payIndex=0;selectedUpiPackage=null;bookingFilter=0
   url="";key="";localOverride=local
   accountSessionChanged()
   data=Demo.initial();tab=if(partner)"Jobs" else "Home";render();request()
@@ -198,7 +200,7 @@ class Main:Activity(){
  private var rememberAddress=false
  private var locatingBooking=false
  private var locationAttempt=0
- private val paymentKeys=listOf("CASH","UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER","DIRECT_UPI","PHONEPE_ADVANCE","DECLINE")
+ private val paymentKeys=listOf("CASH","UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER","DIRECT_UPI","PHONEPE_ADVANCE","CRED","SAMSUNG_PAY","AMAZON_PAY_WALLET","MOBIKWIK_WALLET","LAZYPAY","DECLINE")
  var dateIndex=0
  var payIndex=0
  var timeIndex=0
@@ -208,7 +210,7 @@ class Main:Activity(){
  var noCall=false
  var lastBookingId=""
  private val checkoutPrefs by lazy{getSharedPreferences("checkout-draft",0)}
- private val paymentMethods=listOf("Pay after service (cash)","UPI · test","Google Pay · test","PhonePe · test","Paytm UPI · test","Credit card · test","Debit card · test","Wallet · test","Net banking · test","Pay later / EMI · test","Pay after service · direct UPI","PhonePe · pay now","Decline payment · test")
+ private val paymentMethods=listOf("Pay after service (cash)","UPI · test","Google Pay · test","PhonePe · test","Paytm UPI · test","Credit card · test","Debit card · test","Wallet · test","Net banking · test","Pay later / EMI · test","Pay after service · direct UPI","UPI · pay now","CRED UPI · test","Samsung Pay UPI · test","Amazon Pay wallet · test","MobiKwik wallet · test","LazyPay · test","Decline payment · test")
  private val times=listOf("09:00","12:00","16:00")
  private fun dates()=(1L..14L).map{LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(it).toString()}
  private fun restoreCart(){
@@ -247,7 +249,7 @@ class Main:Activity(){
    bookingName=profile?.name?.takeIf{it.isNotBlank()}?:"Demo customer"
    bookingMobile=profile?.mobile.orEmpty()
   }
-  payIndex=preferredPaymentIndex()
+  payIndex=preferredPaymentIndex();selectedUpiPackage=null
   checkoutStep=0;editFromReview=false;bookingError="";tab="Checkout";render()
  }
  private fun checkoutNext(){
@@ -363,16 +365,16 @@ class Main:Activity(){
      if(path=="address"&&identity!=null)notice("Address synchronized with Firebase")
      if(path=="partnerAccess"&&identity!=null)notice("Partner access request submitted. Admin approval is required.")
      if(path=="jobs"){
-      lastBookingId=q.getString("id");openAdvanceAfterSave=if(liveMode()&&q.optString("paymentMethod")=="PHONEPE_ADVANCE")lastBookingId else "";pendingBookingId="";cart.clear();coupon="";bookingError="";address="";addressDraft=ServiceAddress();bookingPin=null;rememberAddress=false;bookingName="";bookingMobile="";payIndex=0;tab="Confirmation";saveCart()
+      lastBookingId=q.getString("id");openAdvanceAfterSave=if(liveMode()&&q.optString("paymentMethod")=="PHONEPE_ADVANCE")lastBookingId else "";openAdvancePackageAfterSave=selectedUpiPackage;selectedUpiPackage=null;pendingBookingId="";cart.clear();coupon="";bookingError="";address="";addressDraft=ServiceAddress();bookingPin=null;rememberAddress=false;bookingName="";bookingMobile="";payIndex=0;tab="Confirmation";saveCart()
       if(usingRemote)render()
      }
      if(path!="state"&&usingRemote)request()
      else if(tab!="Jobs"||result.toString()!=data.toString()||path!="state"){data=result;render()}
      if(path=="state"&&openAdvanceAfterSave.isNotBlank()){
-      val id=openAdvanceAfterSave;openAdvanceAfterSave=""
+      val id=openAdvanceAfterSave;openAdvanceAfterSave="";val app=openAdvancePackageAfterSave;openAdvancePackageAfterSave=null
       val jobs=result.optJSONArray("jobs")
       val row=if(jobs==null)null else (0 until jobs.length()).map{jobs.getJSONObject(it)}.firstOrNull{it.optString("id")==id}
-      if(tab=="Confirmation"&&row!=null&&liveMode())openDirectUpi(row,true)
+      if(tab=="Confirmation"&&row!=null&&liveMode())openDirectUpi(row,app)
      }
     }
    }catch(e:Exception){
@@ -432,7 +434,19 @@ class Main:Activity(){
  private fun directUpiAvailable()=liveMode()&&!partner&&data.optJSONObject("upiConfig")?.optBoolean("enabled")==true
  private fun advanceAvailable()=directUpiAvailable()&&data.optJSONObject("upiConfig")?.optBoolean("advanceEnabled")==true
  private fun isAdvance(j:JSONObject)=j.optString("paymentMethod")=="PHONEPE_ADVANCE"
- private fun openDirectUpi(j:JSONObject,phonePe:Boolean){
+ // Discover only apps registered for the UPI pay intent, not the full device app list.
+ private fun installedUpiApps():List<Pair<String,String>> = runCatching{
+  val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,Uri.parse("upi://pay"))
+  @Suppress("DEPRECATION")
+  val matches=packageManager.queryIntentActivities(intent,android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)
+  matches.mapNotNull{info->
+   val pkg=info.activityInfo?.packageName?:return@mapNotNull null
+   if(pkg==packageName)return@mapNotNull null
+   pkg to info.loadLabel(packageManager).toString().replace(Regex("[\\p{Cntrl}]"),"").take(80).ifBlank{pkg}
+  }.distinctBy{it.first}.sortedBy{it.second.lowercase(java.util.Locale.ROOT)}
+ }.getOrDefault(emptyList())
+ private fun selectedUpiName()=installedUpiApps().firstOrNull{it.first==selectedUpiPackage}?.second?: "UPI app"
+ private fun openDirectUpi(j:JSONObject,appPackage:String?){
   val config=data.optJSONObject("upiConfig")?:return
   val advance=isAdvance(j)
   if(!directUpiAvailable()||j.has("upiClaim")||(if(advance)!advanceAvailable()||j.optString("status")!="OPEN" else j.optString("status")!="DONE"))return
@@ -441,8 +455,10 @@ class Main:Activity(){
   val uri=Uri.Builder().scheme("upi").authority("pay").appendQueryParameter("pa",vpa).appendQueryParameter("pn","Rural Company").appendQueryParameter("am",amount.toString()+".00").appendQueryParameter("cu","INR").appendQueryParameter("tr",j.getString("id")).appendQueryParameter("tn","Rural Company service "+j.getString("id").take(8)).build()
   AlertDialog.Builder(this).setTitle("Pay ₹"+amount+" by UPI").setMessage("This sends real money to "+vpa+". "+(if(advance)"This is an advance for a real booking request. A visit is not confirmed until a partner accepts. Refunds require administrator assistance." else "Pay only if a real service was delivered and the amount matches your agreed invoice.")+" If you already paid, do not pay again; submit the transaction reference instead. Verify the recipient and amount in your UPI app.").setNegativeButton("Cancel",null).setPositiveButton("Open payment app"){_,_->
    val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,uri)
-   if(phonePe)intent.setPackage("com.phonepe.app")
-   try{startActivity(if(phonePe)intent else android.content.Intent.createChooser(intent,"Pay with UPI"))}catch(e:android.content.ActivityNotFoundException){notice("UPI app unavailable. Choose another UPI app.")}
+   if(appPackage!=null)intent.setPackage(appPackage)
+   try{startActivity(if(appPackage!=null)intent else android.content.Intent.createChooser(intent,"Pay with UPI"))}
+   catch(e:android.content.ActivityNotFoundException){notice("Selected UPI app unavailable. Choose another UPI app from your booking.")}
+   catch(e:SecurityException){notice("Unable to launch the selected UPI app. Choose another from your booking.")}
   }.show()
  }
  private fun LinearLayout.directUpiCard(j:JSONObject){
@@ -455,15 +471,15 @@ class Main:Activity(){
    label("Advance · ₹"+j.optInt("total"),18,true)
    label("Bank verification required before partner acceptance. Do not pay twice. If cancelled, contact the administrator for a refund.",13)
    if(advanceAvailable()&&j.optString("status")=="OPEN"){
-    btn("Pay with PhonePe"){openDirectUpi(j,true)}
-    btn("Pay with another UPI app"){openDirectUpi(j,false)}
+    installedUpiApps().forEach{(pkg,name)->btn("Pay with "+name){openDirectUpi(j,pkg)}}
+    btn("Choose another UPI app"){openDirectUpi(j,null)}
    }
   }else{
    if(!directUpiAvailable()){label("Direct UPI unavailable. Contact the administrator before paying.",14);return}
    label("Pay after service · ₹"+j.optInt("total"),18,true)
    label("Real UPI transfer only for an actual completed service. Payment is not automatic or verified by the app.",13)
-   btn("Pay with PhonePe"){openDirectUpi(j,true)}
-   btn("Pay with another UPI app"){openDirectUpi(j,false)}
+   installedUpiApps().forEach{(pkg,name)->btn("Pay with "+name){openDirectUpi(j,pkg)}}
+   btn("Choose another UPI app"){openDirectUpi(j,null)}
   }
   btn("Submit payment reference"){
    val form=LinearLayout(this@Main).apply{orientation=1;setPadding(dp(18),dp(8),dp(18),dp(8))}
@@ -480,7 +496,7 @@ class Main:Activity(){
  }
  private fun paymentLabel(j:JSONObject):String{
   if(liveMode()&&j.optString("paymentMethod")=="CASH")return "Cash · not electronically verified"
-  if(isAdvance(j)&&liveMode())return when(j.optJSONObject("upiClaim")?.optString("status")){"VERIFIED"->"PhonePe advance · bank verified";"PENDING"->"PhonePe advance · pending bank check";else->"PhonePe advance · unpaid / unverified"}
+  if(isAdvance(j)&&liveMode())return when(j.optJSONObject("upiClaim")?.optString("status")){"VERIFIED"->"UPI advance · bank verified";"PENDING"->"UPI advance · pending bank check";else->"UPI advance · unpaid / unverified"}
   if(j.optString("paymentMethod")=="DIRECT_UPI"&&!liveMode())return "Legacy test booking · contact support"
   if(j.optString("paymentMethod")=="DIRECT_UPI")return if(j.optJSONObject("upiClaim")?.optString("status")=="VERIFIED")"UPI · verified" else "UPI · due / unverified"
   val i=paymentKeys.indexOf(j.optString("paymentMethod"))
@@ -576,7 +592,7 @@ class Main:Activity(){
    .setMessage("UPI, cards, wallets and net banking are simulated. No money or real service is involved. Your cart is kept; enter sample address and contact details again. Rural Partner must also use Cloud test bookings.")
    .setNegativeButton("Stay live",null).setPositiveButton("Switch to test"){_,_->
     if(!liveMode()||busy)return@setPositiveButton
-    liveSelected=false;payIndex=0;bookingFilter=0;pendingBookingId="";bookingError=""
+    liveSelected=false;payIndex=0;selectedUpiPackage=null;bookingFilter=0;pendingBookingId="";bookingError=""
     address="";addressDraft=ServiceAddress();bookingPin=null;bookingName="Demo customer";bookingMobile="";rememberAddress=false
     data=Demo.initial();cloudSavedAddress=null;checkoutStep=0;editFromReview=false;tab="Checkout";render();request()
    }.show()
@@ -589,7 +605,7 @@ class Main:Activity(){
    .setSingleChoiceItems(paymentMethods.indices.filter{it!=paymentMethods.lastIndex&&allowedPayment(it)}.map{paymentMethods[it]}.toTypedArray(),paymentMethods.indices.filter{it!=paymentMethods.lastIndex&&allowedPayment(it)}.indexOf(selected)){_,which->selected=paymentMethods.indices.filter{it!=paymentMethods.lastIndex&&allowedPayment(it)}[which]}
    .setPositiveButton("Save preference"){_,_->
     checkoutPrefs.edit().putString("preferredPayment",paymentKeys[selected]).apply()
-    payIndex=selected;notice("Payment preference saved. No payment details stored.");render()
+    payIndex=selected;selectedUpiPackage=null;notice("Payment preference saved. No payment details stored.");render()
    }.setNegativeButton("Cancel",null).show()
  }
  fun manageAddresses(){
@@ -986,18 +1002,56 @@ class Main:Activity(){
         label(if(liveMode())"Real online payment requires administrator configuration. Simulated online payments are available in Cloud test bookings." else "Simulation only. No money is collected and no card information is needed.",14)
         if(liveMode())btn("Try online payments in test mode"){switchCheckoutToTest()}
         val pay=RadioGroup(this@Main).apply{orientation=RadioGroup.VERTICAL}
-        if(!allowedPayment(payIndex))payIndex=0
-        paymentMethods.forEachIndexed{i,name->
-         if(!allowedPayment(i))return@forEachIndexed
+        if(!allowedPayment(payIndex)){payIndex=0;selectedUpiPackage=null}
+        // IDs identify rows; several installed UPI apps share the same verified advance method.
+        val choices=linkedMapOf<Int,Pair<Int,String?>>()
+        fun heading(title:String){pay.label(title,17,true).apply{setPadding(0,dp(12),0,dp(7))}}
+        fun option(key:String,name:String?=null,pkg:String?=null){
+         val index=paymentKeys.indexOf(key)
+         if(!allowedPayment(index))return
+         val id=View.generateViewId();choices[id]=index to pkg
          pay.addView(RadioButton(this@Main).apply{
-          id=1000+i;text=name;textSize=15f;minHeight=dp(50);setTextColor(ink);setPadding(dp(10),0,dp(10),0)
+          this.id=id;text=name?:paymentMethods[index];textSize=15f;minHeight=dp(50);setTextColor(ink);setPadding(dp(12),0,dp(12),0)
           buttonTintList=android.content.res.ColorStateList.valueOf(green)
           background=surface(Color.WHITE,12,line)
-         },RadioGroup.LayoutParams(-1,-2).apply{bottomMargin=dp(5)})
+          // Use the installed application's own icon only where Android exposes it.
+          if(pkg!=null)runCatching{packageManager.getApplicationIcon(pkg)}.getOrNull()?.let{icon->
+           icon.setBounds(0,0,dp(30),dp(30));compoundDrawablePadding=dp(10);setCompoundDrawables(null,null,icon,null)
+          }
+         },RadioGroup.LayoutParams(-1,-2).apply{bottomMargin=dp(6)})
         }
-        fun refreshPayment(){for(i in 0 until pay.childCount){val row=pay.getChildAt(i);val selected=row.id==1000+payIndex;row.background=surface(if(selected)mint else Color.WHITE,12,if(selected)green else line)}}
-        pay.check(1000+payIndex);refreshPayment();pay.setOnCheckedChangeListener{_,id->if(id-1000 in paymentMethods.indices){payIndex=id-1000;refreshPayment()}};addView(pay)
-        root.panel(box=true).apply{with(explore){action(if(editFromReview)"Save payment" else "Review booking"){payIndex=(pay.checkedRadioButtonId-1000).coerceIn(paymentMethods.indices);checkoutNext()}}}
+        if(liveMode()){
+         if(advanceAvailable()){
+          heading("Pay now with UPI")
+          val apps=installedUpiApps()
+          if(apps.isEmpty())pay.label("No compatible UPI apps detected. Install one or try the system UPI chooser.",13)
+          apps.forEach{(pkg,name)->option("PHONEPE_ADVANCE",name+" · UPI",pkg)}
+          option("PHONEPE_ADVANCE","Choose another UPI app")
+         }else{heading("Online payments");pay.label("UPI advance is not enabled. The administrator can enable it in payment settings.",14)}
+         heading("Pay after service")
+         option("CASH");option("DIRECT_UPI")
+         heading("Cards, wallets and other methods")
+         pay.label("Not available for real payments. Switch to test mode to try a simulation.",14)
+        }else{
+         heading("UPI apps · simulation")
+         listOf("UPI","GPAY","PHONEPE","PAYTM","CRED","SAMSUNG_PAY").forEach{option(it)}
+         heading("Cards · simulation")
+         listOf("CREDIT_CARD","DEBIT_CARD").forEach{option(it)}
+         heading("Wallets · simulation")
+         listOf("WALLET","AMAZON_PAY_WALLET","MOBIKWIK_WALLET").forEach{option(it)}
+         heading("Net banking and pay later · simulation")
+         listOf("NET_BANKING","PAY_LATER","LAZYPAY").forEach{option(it)}
+         heading("Pay after service");option("CASH")
+         heading("Test failure");option("DECLINE")
+        }
+        val initial=choices.entries.firstOrNull{it.value==Pair(payIndex,selectedUpiPackage)}
+         ?:choices.entries.firstOrNull{it.value==Pair(payIndex,null)}?:choices.entries.first()
+        payIndex=initial.value.first;selectedUpiPackage=initial.value.second
+        fun refreshPayment(){for(i in 0 until pay.childCount){val row=pay.getChildAt(i);if(row is RadioButton){val selected=row.id==pay.checkedRadioButtonId;row.background=surface(if(selected)mint else Color.WHITE,12,if(selected)green else line)}}}
+        pay.check(initial.key);refreshPayment()
+        pay.setOnCheckedChangeListener{_,id->choices[id]?.let{payIndex=it.first;selectedUpiPackage=it.second;refreshPayment()}}
+        addView(pay)
+        root.panel(box=true).apply{with(explore){action(if(editFromReview)"Save payment" else "Review booking"){choices[pay.checkedRadioButtonId]?.let{payIndex=it.first;selectedUpiPackage=it.second;checkoutNext()}}}}
        }
        3->{
         label("Check the service, address and time before confirming.",14)
@@ -1015,12 +1069,12 @@ class Main:Activity(){
         panel(box=true).apply{label("Visit",18,true);label(dates()[dateIndex]+"  ·  "+times[timeIndex]);btn("Edit time"){checkoutEdit(1)}}
         panel(box=true).apply{
          label("Payment method",18,true)
-         label(paymentMethods[payIndex])
+         label(if(paymentKeys[payIndex]=="PHONEPE_ADVANCE")selectedUpiName()+" · pay now" else paymentMethods[payIndex])
          btn("Edit payment"){checkoutEdit(2)}
-         label(if(!liveMode())"No payment will be collected in this test." else if(paymentKeys[payIndex]=="PHONEPE_ADVANCE")"Real advance via PhonePe. Booking request is saved first; bank verification is required before partner acceptance. No automatic refund." else if(paymentKeys[payIndex]=="DIRECT_UPI")"No advance payment. Pay by UPI after actual service; administrator verification required." else "Pay the agreed amount in cash after the service.",13)
+         label(if(!liveMode())"No payment will be collected in this test." else if(paymentKeys[payIndex]=="PHONEPE_ADVANCE")"Real advance via UPI. Booking request is saved first; bank verification is required before partner acceptance. No automatic refund." else if(paymentKeys[payIndex]=="DIRECT_UPI")"No advance payment. Pay by UPI after actual service; administrator verification required." else "Pay the agreed amount in cash after the service.",13)
         }
         if(url.isNotBlank())label("The test server calculates the final price at booking.",14)
-        root.panel(box=true).apply{with(explore){action((if(liveMode()&&paymentKeys[payIndex]=="PHONEPE_ADVANCE")"Pay now with PhonePe · ₹" else if(liveMode())"Request real booking · ₹" else "Confirm test booking · ₹")+due){
+        root.panel(box=true).apply{with(explore){action((if(liveMode()&&paymentKeys[payIndex]=="PHONEPE_ADVANCE")"Pay now with "+selectedUpiName()+" · ₹" else if(liveMode())"Request real booking · ₹" else "Confirm test booking · ₹")+due){
          if(liveMode()&&!liveReady())notice("Live bookings are paused")
          else if(!allowedPayment(payIndex)){checkoutEdit(2);notice("Choose an available payment method")}
          else if(liveMode()&&bookingMobile.isBlank()){checkoutEdit(0);notice("Enter a contact number")}

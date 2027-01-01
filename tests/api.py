@@ -51,6 +51,12 @@ def run():
  call(path+'RATE','CUSTOMER',{'rating':1},409)
  assert any(j['id']==q['id'] and j['rating']==5 for j in call('state')['jobs'])
  assert any(j['status']=='DONE' for j in call('state','ADMIN')['jobs'])
+ for i,method in enumerate(['CRED','SAMSUNG_PAY','AMAZON_PAY_WALLET','MOBIKWIK_WALLET','LAZYPAY']):
+  mock=dict(q,id=str(uuid.uuid4()),slot=(datetime.date.today()+datetime.timedelta(days=12+i)).isoformat()+'T09:00',paymentMethod=method)
+  call('jobs',data=mock)
+  stored=next(j for j in call('state','PARTNER')['jobs'] if j['id']==mock['id'])
+  assert stored['paymentMethod']==method and stored['payment']=='TEST'
+  call('jobs/'+mock['id']+'/CANCELLED',data={})
+ print('PASS additional UPI/wallet/pay-later simulation variants')
  print('PASS roles, pricing, payment decline/refund, quantities, duplicate/slot conflict, cancel, 8-way acceptance race, completion')
 if __name__=='__main__':run()
-

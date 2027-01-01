@@ -27,7 +27,7 @@ object Demo {
  }
  fun paymentMode(method:String)=when(method){
   "CASH","DIRECT_UPI","PHONEPE_ADVANCE"->"CASH";"DECLINE"->"DECLINE"
-  "UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER"->"TEST"
+  "UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER","CRED","SAMSUNG_PAY","AMAZON_PAY_WALLET","MOBIKWIK_WALLET","LAZYPAY"->"TEST"
   else->error("Unknown payment method")
  }
  fun allowedPayment(method:String,live:Boolean,directUpi:Boolean=false,advance:Boolean=false):Boolean {

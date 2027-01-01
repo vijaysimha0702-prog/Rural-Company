@@ -61,7 +61,7 @@ for role in app partner; do
 <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-<queries><package android:name="$package_prefix.app"/><package android:name="$package_prefix.partner"/></queries>
+<queries><package android:name="$package_prefix.app"/><package android:name="$package_prefix.partner"/><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="upi" android:host="pay"/></intent></queries>
 <application android:label="$label" android:icon="@mipmap/ic_launcher_$role" android:roundIcon="@mipmap/ic_launcher_$role" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
 $provider
 <provider android:name="rc.UpdateFileProvider" android:authorities="$package_prefix.$role.updates" android:exported="false" android:grantUriPermissions="true"/>
@@ -84,5 +84,3 @@ XML
  # Check the role-specific launcher resource is in the signed APK.
  "$bt/aapt" dump resources "$name.apk" | grep -F "mipmap/ic_launcher_$role" >/dev/null
 done
-
-

@@ -74,7 +74,7 @@ fun main(){
  check(state.getJSONArray("jobs").getJSONObject(0).getInt("rating")==5)
  check(runCatching{Demo.apply(state,"jobs/one/RATE",JSONObject().put("rating",2),false)}.isFailure)
  check(state.getJSONArray("jobs").getJSONObject(0).getString("status")=="DONE")
- for(method in listOf("UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER","CASH")){
+ for(method in listOf("UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER","CRED","SAMSUNG_PAY","AMAZON_PAY_WALLET","MOBIKWIK_WALLET","LAZYPAY","CASH")){
   val mode=Demo.paymentMode(method)
   check(Demo.allowedPayment(method,false))
   check(Demo.allowedPayment(method,true)==(method=="CASH"))
