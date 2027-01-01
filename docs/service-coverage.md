@@ -98,3 +98,23 @@ Source A: https://www.urbancompany.com/bangalore-painting-shp-sku (public indexe
 Source B: https://www.urbancompany.com/bangalore-painting-rentals (indexed three months ago): wall panel/texture/moulding consultation INR 49, 10 min; proposed Rural demo INR 49. Published process: site survey, itemized quote, schedule, final inspection. Published minimum project above INR 25,000; 35% advance and 65% on completion; cancellation INR 1,000 outside free window. Recheck terms before implementation. No real payments. Source C: https://www.urbancompany.com/bangalore-painting-shp-sku-survey (crawled today): painting consultation INR 49, 60 min; proposed INR 49. Source D: https://www.urbancompany.com/bangalore-painting-shp-fulfilment (crawled yesterday): material/finish options visible, but pricing unit and exact options not verified; do not import as package prices. Wall waterproofing excludes active leaks per source A. Full-home 1–3 BHK scope lists bedrooms, living room, kitchen and corresponding bathrooms. Remaining scope and warranty unverified.
 
 Rural design backlog: separate survey and quote from fixed-price cart; store surface, room count, finish, material scope, quote revisions, customer acceptance, multi-day scheduling and final inspection. Partner sees agreed scope, address, schedule and completion checklist. Test quote changes, authorization, duplicate booking prevention, cancellation and simulated payment only. Actual checkout, partner screens, reviews and availability not verified. Existing CI run 53124800091 succeeded for e8c8d89; no new app tests or release verified for this audit. Keep farm services intact.
+
+## Bengaluru smart products audit — 2027-01-02 IST
+
+Public store https://www.urbancompany.com/bangalore/store (indexed today); smart-lock category https://www.urbancompany.com/bangalore-epc-stores-smarthome (indexed yesterday). Prices in INR, starting prices except video demo. Different storefronts disagree; do not collapse them into a single quote. Rural proposed product rates are deferred until procurement costs are known; demo video consultation proposed INR 19. All rows listing compared only; implementation and tests pending.
+
+| Product/variant | Store INR | Category INR | Duration | Rural proposed INR |
+|---|---:|---:|---|---|
+| Lock Pro | 18499 | 17299 | Unknown | TBD |
+| Lock Ultra | 25999 | 24999 | Unknown | TBD |
+| Purifier M0 | 12499 | Unknown | Unknown | TBD |
+| Purifier M1 | 14999 | Unknown | Unknown | TBD |
+| Purifier M1 Pro | 16699 | Unknown | Unknown | TBD |
+| Purifier M2 Pro | 18199 | Unknown | Unknown | TBD |
+| Purifier M3 | 21199 | Unknown | Unknown | TBD |
+| Purifier M3 Pro | 25199 | Unknown | Unknown | TBD |
+| Purifier video demo | 19 | Unknown | 20 min | 19 |
+
+Product pages https://www.urbancompany.com/native/smart-locks/pro and https://www.urbancompany.com/native/smart-locks/ultra (indexed today) show tax-inclusive prices INR 18999 and 26999 respectively, two finishes each, and three-year warranty. Pro page advertises included installation, wooden doors 30–60 mm thick, clearance above 80 mm, excludes metal/glass, sliding and double doors. Ultra installation scope and fees not confirmed. Store shows Add and two options for hardware; exact option prices, cart behavior, address availability, checkout fees, slot, payment and partner screens not exercised. Do not treat product price as installation labour price.
+
+Proposed Rural original workflow: separate hardware and labour line items, compatibility questionnaire, technician fit assessment, serial-number handover, warranty record, simulated payment and refund on incompatibility; never collect customer unlock credentials. Test variant identity, quantity, server price validation, role authorization, cancellation and duplicate booking. No product procurement or real payment. Main e8c8d8979fab73b73957836ae73ea5378dee27e9 push runs 53202677098 and 53124800091 completed successfully; no new application tests performed. Remaining: smart AC, purifier installation/service variants, exact product options, fees and implementation.
