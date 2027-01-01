@@ -26,7 +26,7 @@ object Demo {
   return JSONObject().put("services",services).put("jobs",JSONArray())
  }
  fun paymentMode(method:String)=when(method){
-  "CASH"->"CASH";"DECLINE"->"DECLINE"
+  "CASH","DIRECT_UPI"->"CASH";"DECLINE"->"DECLINE"
   "UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER"->"TEST"
   else->error("Unknown payment method")
  }

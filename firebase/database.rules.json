@@ -65,10 +65,10 @@
           ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000"
         },
         "paymentMethod": {
-          ".validate": "newData.isString() && newData.val().matches(/^(CASH|UPI|GPAY|PHONEPE|PAYTM|CREDIT_CARD|DEBIT_CARD|WALLET|NET_BANKING|PAY_LATER)$/)"
+          ".validate": "newData.isString() && newData.val().matches(/^(CASH|UPI|GPAY|PHONEPE|PAYTM|CREDIT_CARD|DEBIT_CARD|WALLET|NET_BANKING|PAY_LATER|DIRECT_UPI)$/) && (newData.val() != 'DIRECT_UPI' || data.exists() || root.child('upiConfig').child('enabled').val() == true)"
         },
         "payment": {
-          ".validate": "newData.isString() && newData.val().matches(/^(CASH|TEST|TEST_REFUNDED)$/) && ((newData.val() == 'CASH' && newData.parent().child('paymentMethod').val() == 'CASH') || (newData.val() != 'CASH' && newData.parent().child('paymentMethod').val() != 'CASH'))"
+          ".validate": "newData.isString() && newData.val().matches(/^(CASH|TEST|TEST_REFUNDED)$/) && ((newData.val() == 'CASH' && (newData.parent().child('paymentMethod').val() == 'CASH' || newData.parent().child('paymentMethod').val() == 'DIRECT_UPI')) || (newData.val() != 'CASH' && newData.parent().child('paymentMethod').val() != 'CASH' && newData.parent().child('paymentMethod').val() != 'DIRECT_UPI'))"
         },
         "noCall": {
           ".validate": "newData.isBoolean()"
@@ -206,6 +206,55 @@
       "$uid": {
         ".read": "auth != null && auth.uid == $uid",
         ".write": false
+      }
+    },
+    "upiConfig": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() == true && newData.exists()",
+      ".validate": "newData.hasChildren(['enabled','vpa'])",
+      "enabled": {
+        ".validate": "newData.isBoolean()"
+      },
+      "vpa": {
+        ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/)"
+      },
+      "$other": {
+        ".validate": false
+      }
+    },
+    "upiClaims": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      "$id": {
+        ".read": "auth != null && root.child('bookingQueue').child($id).child('customerUid').val() == auth.uid",
+        ".write": "auth != null && newData.exists() && ((!data.exists() && root.child('bookingQueue').child($id).child('customerUid').val() == auth.uid && root.child('bookingQueue').child($id).child('status').val() == 'DONE' && root.child('bookingQueue').child($id).child('paymentMethod').val() == 'DIRECT_UPI' && root.child('upiConfig').child('enabled').val() == true && newData.child('status').val() == 'PENDING' && newData.child('customerUid').val() == auth.uid && newData.child('amount').val() == root.child('bookingQueue').child($id).child('total').val() && newData.child('vpa').val() == root.child('upiConfig').child('vpa').val() && newData.child('submittedAt').val() == now) || (auth != null && root.child('admins').child(auth.uid).val() == true && data.exists() && data.child('status').val() == 'PENDING' && newData.child('status').val() == 'VERIFIED' && newData.child('customerUid').val() == data.child('customerUid').val() && newData.child('amount').val() == data.child('amount').val() && newData.child('vpa').val() == data.child('vpa').val() && newData.child('reference').val() == data.child('reference').val() && newData.child('submittedAt').val() == data.child('submittedAt').val() && newData.parent().parent().child('upiVerifiedRefs').child(data.child('reference').val()).val() == $id))",
+        ".validate": "newData.hasChildren(['customerUid','amount','vpa','reference','status','submittedAt'])",
+        "customerUid": {
+          ".validate": "newData.isString()"
+        },
+        "amount": {
+          ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10000000"
+        },
+        "vpa": {
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/)"
+        },
+        "reference": {
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{12}$/)"
+        },
+        "status": {
+          ".validate": "newData.isString() && newData.val().matches(/^(PENDING|VERIFIED)$/)"
+        },
+        "submittedAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "upiVerifiedRefs": {
+      "$reference": {
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() == true && !data.exists() && newData.isString() && $reference.matches(/^[0-9]{12}$/) && newData.parent().parent().child('upiClaims').child(newData.val()).child('reference').val() == $reference && newData.parent().parent().child('upiClaims').child(newData.val()).child('status').val() == 'VERIFIED'",
+        ".read": "auth != null && root.child('admins').child(auth.uid).val() == true"
       }
     }
   }

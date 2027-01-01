@@ -46,6 +46,7 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
   val result=Demo.initial()
   val jobs=JSONArray()
   val rows=linkedMapOf<String,JSONObject>()
+  if(!partner)result.put("upiConfig",request("upiConfig").value as? JSONObject?:JSONObject())
   fun collect(source:JSONObject){source.keys().forEach{key->source.optJSONObject(key)?.let{rows[key]=it}}}
   if(partner){
    val decision=request("partners/${identity.uid}").value
@@ -70,6 +71,9 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
     }
    }
    if(row.optString("status")=="DONE"&&partner)row.remove("customerMobile")
+   if(!partner&&row.optString("paymentMethod")=="DIRECT_UPI"&&row.optString("status")=="DONE"){
+    (request("upiClaims/"+row.getString("id")).value as? JSONObject)?.let{row.put("upiClaim",it)}
+   }
    jobs.put(row)
   }
   result.put("jobs",jobs)
@@ -81,8 +85,29 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
   if(allowed){
    result.put("applications",request("partnerApplications").value as? JSONObject?:JSONObject())
    result.put("decisions",request("partners").value as? JSONObject?:JSONObject())
+   result.put("upiConfig",request("upiConfig").value as? JSONObject?:JSONObject())
+   result.put("upiClaims",request("upiClaims").value as? JSONObject?:JSONObject())
   }
   return result
+ }
+ fun configureUpi(vpa:String,enabled:Boolean):JSONObject{
+  require(request("admins/${identity.uid}").value==true){"Administrator access required"}
+  require(vpa.matches(Regex("[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}"))){"Enter a valid receiving UPI ID"}
+  request("upiConfig","PUT",JSONObject().put("vpa",vpa).put("enabled",enabled))
+  return adminState()
+ }
+ fun verifyUpi(id:String):JSONObject{
+  require(request("admins/${identity.uid}").value==true){"Administrator access required"}
+  require(id.matches(Regex("[a-f0-9-]{36}")))
+  val claims=request("upiClaims").value as? JSONObject?:error("No payment claim")
+  val claim=claims.optJSONObject(id)?:error("Payment claim not found")
+  require(claim.optString("status")=="PENDING")
+  require(claims.keys().asSequence().none{it!=id&&claims.optJSONObject(it)?.optString("status")=="VERIFIED"&&claims.optJSONObject(it)?.optString("reference")==claim.optString("reference")}){"This transaction reference was already verified"}
+  val response=request("upiClaims/$id",readEtag=true)
+  val row=response.value as? JSONObject?:error("Payment claim not found")
+  require(row.optString("status")=="PENDING")
+  request("","PATCH",JSONObject().put("upiClaims/$id",row.put("status","VERIFIED")).put("upiVerifiedRefs/"+row.getString("reference"),id))
+  return adminState()
  }
  fun decidePartner(uid:String,approve:Boolean):JSONObject{
   require(uid.matches(Regex("[A-Za-z0-9_-]{1,128}"))&&uid!=identity.uid)
@@ -104,6 +129,16 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
     else request("addresses/${identity.uid}","PUT",q)
    }
    "jobs"->book(q)
+   "upiClaim"->{
+    require(!partner)
+    val id=q.getString("id");require(id.matches(Regex("[a-f0-9-]{36}")))
+    val ref=q.getString("reference");require(ref.matches(Regex("[0-9]{12}"))){"Enter the 12-digit bank transaction reference"}
+    val booking=request("bookingQueue/$id").value as? JSONObject?:error("Booking not found")
+    require(booking.optString("customerUid")==identity.uid&&booking.optString("status")=="DONE"&&booking.optString("paymentMethod")=="DIRECT_UPI")
+    val config=request("upiConfig").value as? JSONObject?:error("Direct UPI unavailable")
+    require(config.optBoolean("enabled")){"Direct UPI unavailable"}
+    request("upiClaims/$id","PUT",JSONObject().put("customerUid",identity.uid).put("amount",booking.getInt("total")).put("vpa",config.getString("vpa")).put("reference",ref).put("status","PENDING").put("submittedAt",timestamp()))
+   }
    else->change(path,q)
   }
   return JSONObject()
@@ -116,6 +151,7 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
   if(query("customerUid",identity.uid).has(id))return
   // Reuse pricing and field validation from the local test booking model.
   val q=JSONObject(input.toString())
+  if(q.optString("paymentMethod")=="DIRECT_UPI")require((request("upiConfig").value as? JSONObject)?.optBoolean("enabled")==true){"Direct UPI is not available"}
   val state=Demo.apply(Demo.initial(),"jobs",q,false)
   val job=state.getJSONArray("jobs").getJSONObject(0)
   val row=JSONObject().put("id",id).put("customerUid",identity.uid).put("partnerUid","")

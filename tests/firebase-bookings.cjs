@@ -80,6 +80,29 @@ const { ref, set, get, update, query, orderByChild, equalTo, serverTimestamp, ru
   await assertFails(get(ref(winner,'addresses/customer')));
   await assertFails(set(ref(customer,'addresses/other'),address));
   await assertSucceeds(set(ref(customer,'addresses/customer'),null));
-  console.log('PASS cloud auth, atomic booking, owner privacy, partner approval, single acceptance, lifecycle, rating and address rules');
+  // Direct UPI is gated by administrator config and only claimable after completed service.
+  const id3='00000000-0000-4000-8000-000000000003', q3='bookingQueue/'+id3,d3='bookingDetails/'+id3,p3='upiClaims/'+id3;
+  const direct={...row,id:id3,payment:'CASH',paymentMethod:'DIRECT_UPI',slot:'2099-01-03T09:00'};
+  const cfg={vpa:'sample@bank',enabled:true};
+  await assertFails(set(ref(customer,'upiConfig'),cfg));
+  await assertFails(update(ref(customer),{[q3]:direct,[d3]:detail}));
+  await assertSucceeds(set(ref(admin,'upiConfig'),cfg));
+  await assertSucceeds(update(ref(customer),{[q3]:direct,[d3]:detail}));
+  const claim={customerUid:'customer',amount:299,vpa:'sample@bank',reference:'123456789012',status:'PENDING',submittedAt:serverTimestamp()};
+  await assertFails(set(ref(customer,p3),claim));
+  await assertSucceeds(update(ref(partner,q3),{status:'ACCEPTED',partnerUid:'partner',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertSucceeds(update(ref(partner,q3),{status:'STARTED',startedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertSucceeds(update(ref(partner,q3),{status:'DONE',completedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertFails(set(ref(other,p3),claim));
+  await assertFails(set(ref(customer,p3),{...claim,amount:1}));
+  await assertFails(set(ref(customer,p3),{...claim,status:'VERIFIED'}));
+  await assertSucceeds(set(ref(customer,p3),claim));
+  await assertFails(get(ref(other,p3)));
+  await assertFails(update(ref(customer,p3),{status:'VERIFIED'}));
+  await assertFails(update(ref(admin,p3),{status:'VERIFIED'})); // requires unique reference index
+  await assertSucceeds(update(ref(admin),{[p3+'/status']:'VERIFIED','upiVerifiedRefs/123456789012':id3}));
+  await assertFails(set(ref(admin,'upiVerifiedRefs/123456789012'),'another-booking'));
+  assert.equal((await get(ref(customer,p3))).val().status,'VERIFIED');
+  console.log('PASS cloud auth, atomic booking, owner privacy, partner approval, single acceptance, lifecycle, rating, address and direct UPI rules');
  }finally{await env.cleanup();}
 })().catch(e=>{console.error(e);process.exit(1)});

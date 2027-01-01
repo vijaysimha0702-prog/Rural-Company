@@ -34,7 +34,7 @@ class Main:Activity(){
   if(accountAuth.cloudIdentity()==null){notice("Sign in to an administrator account first");accountAuth.open();return}
   tab="Admin";loadAdmin()
  }
- private fun loadAdmin(target:String?=null,approve:Boolean=false){
+ private fun loadAdmin(target:String?=null,approve:Boolean=false,upiSettings:Pair<String,Boolean>?=null,verifyPayment:String?=null){
   val identity=accountAuth.cloudIdentity()?:return
   if(adminBusy&&adminUid==identity.uid)return
   if(adminUid!=identity.uid){adminState=null;adminUid=identity.uid}
@@ -42,14 +42,14 @@ class Main:Activity(){
   Thread{
    val result=runCatching{
     val api=FirebaseBookings(identity,false)
-    if(target==null)api.adminState() else api.decidePartner(target,approve)
+    when{upiSettings!=null->api.configureUpi(upiSettings.first,upiSettings.second);verifyPayment!=null->api.verifyUpi(verifyPayment);target!=null->api.decidePartner(target,approve);else->api.adminState()}
    }
    runOnUiThread{
     if(accountAuth.cloudIdentity()?.uid!=identity.uid||adminUid!=identity.uid)return@runOnUiThread
     adminBusy=false
     result.onSuccess{adminState=it}.onFailure{adminState=null;adminError=it.message?:"Unable to load administrator access"}
     if(tab=="Admin")render()
-    if(target!=null&&result.isSuccess)notice(if(approve)"Partner approved" else "Partner request rejected")
+    if(result.isSuccess){if(target!=null)notice(if(approve)"Partner approved" else "Partner request rejected");if(upiSettings!=null)notice("UPI settings saved");if(verifyPayment!=null)notice("Receipt manually verified")}
    }
   }.start()
  }
@@ -71,6 +71,41 @@ class Main:Activity(){
     }
    }
    return
+  }
+  panel(box=true).apply{
+   label("Direct UPI collection",20,true)
+   val config=state.optJSONObject("upiConfig")?:JSONObject()
+   label(if(config.optBoolean("enabled"))"Enabled for completed cloud visits" else "Disabled",14,true)
+   label(config.optString("vpa").ifBlank{"Receiving UPI ID not configured"},14)
+   btn("Configure UPI recipient"){
+    val form=LinearLayout(this@Main).apply{orientation=1;setPadding(dp(18),dp(8),dp(18),dp(8))}
+    val vpa=form.field("Receiving UPI ID",config.optString("vpa"))
+    val enabled=CheckBox(this@Main).apply{text="Enable real UPI collection after service";isChecked=config.optBoolean("enabled")};form.addView(enabled)
+    val dialog=AlertDialog.Builder(this@Main).setTitle("Payment recipient").setMessage("Enable only for real completed services, after confirming your bank accepts business UPI transfers. Do not enable for demo visits. Verify every receipt against your bank. Never change the recipient while payments are outstanding.").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create()
+    dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+     val value=vpa.text.toString().trim()
+     if(!value.matches(Regex("[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}")))notice("Enter a valid UPI ID")
+     else{dialog.dismiss();loadAdmin(upiSettings=value to enabled.isChecked)}
+    }}
+    dialog.show()
+   }
+   val claims=state.optJSONObject("upiClaims")?:JSONObject()
+   label("Payment receipts requiring verification",17,true)
+   val claimIds=claims.keys().asSequence().toList().sortedBy{if(claims.optJSONObject(it)?.optString("status")=="PENDING")0 else 1}
+   if(claimIds.isEmpty())label("No receipts submitted",14)
+   for(id in claimIds){
+    val claim=claims.optJSONObject(id)?:continue
+    panel(box=true).apply{
+     val verified=claim.optString("status")=="VERIFIED"
+     label(if(verified)"Manually verified" else "Pending bank check",15,true)
+     label("₹"+claim.optInt("amount")+" · "+id.take(8),17,true)
+     label("Reference: "+claim.optString("reference"),14)
+     label("Recipient: "+claim.optString("vpa"),13)
+     if(!verified)btn("Verify received payment"){
+      AlertDialog.Builder(this@Main).setTitle("Verify against bank statement").setMessage("Confirm the exact credited amount, receiving account and unique transaction reference in your bank or PhonePe history. Do not rely on customer screenshots.").setNegativeButton("Cancel",null).setPositiveButton("I confirmed receipt"){_,_->loadAdmin(verifyPayment=id)}.show()
+     }
+    }
+   }
   }
   val apps=state.optJSONObject("applications")?:JSONObject()
   val decisions=state.optJSONObject("decisions")?:JSONObject()
@@ -143,7 +178,7 @@ class Main:Activity(){
  private var rememberAddress=false
  private var locatingBooking=false
  private var locationAttempt=0
- private val paymentKeys=listOf("CASH","UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER","DECLINE")
+ private val paymentKeys=listOf("CASH","UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER","DIRECT_UPI","DECLINE")
  var dateIndex=0
  var payIndex=0
  var timeIndex=0
@@ -153,7 +188,7 @@ class Main:Activity(){
  var noCall=false
  var lastBookingId=""
  private val checkoutPrefs by lazy{getSharedPreferences("checkout-draft",0)}
- private val paymentMethods=listOf("Pay after service (cash)","UPI · test","Google Pay · test","PhonePe · test","Paytm UPI · test","Credit card · test","Debit card · test","Wallet · test","Net banking · test","Pay later / EMI · test","Decline payment · test")
+ private val paymentMethods=listOf("Pay after service (cash)","UPI · test","Google Pay · test","PhonePe · test","Paytm UPI · test","Credit card · test","Debit card · test","Wallet · test","Net banking · test","Pay later / EMI · test","Pay after service · direct UPI","Decline payment · test")
  private val times=listOf("09:00","12:00","16:00")
  private fun dates()=(1L..14L).map{LocalDate.now(ZoneId.of("Asia/Kolkata")).plusDays(it).toString()}
  private fun restoreCart(){
@@ -367,7 +402,44 @@ class Main:Activity(){
   }else if(code==42&&results.firstOrNull()==0)locating?.takeIf{it.isAttachedToWindow}?.let{locate(it)}
   else if(code==42)notice("Enter your town manually.")
  }
+ private fun directUpiAvailable()=firebaseMode()&&!partner&&data.optJSONObject("upiConfig")?.optBoolean("enabled")==true
+ private fun openDirectUpi(j:JSONObject,phonePe:Boolean){
+  val config=data.optJSONObject("upiConfig")?:return
+  if(!directUpiAvailable()||j.optString("status")!="DONE"||j.has("upiClaim"))return
+  val vpa=config.optString("vpa");val amount=j.optInt("total")
+  if(!vpa.matches(Regex("[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}"))||amount<=0){notice("UPI recipient unavailable");return}
+  val uri=Uri.Builder().scheme("upi").authority("pay").appendQueryParameter("pa",vpa).appendQueryParameter("pn","Rural Company").appendQueryParameter("am",amount.toString()+".00").appendQueryParameter("cu","INR").appendQueryParameter("tr",j.getString("id")).appendQueryParameter("tn","Rural Company service "+j.getString("id").take(8)).build()
+  AlertDialog.Builder(this).setTitle("Pay ₹"+amount+" by UPI").setMessage("This sends real money to "+vpa+". Pay only if a real service was delivered. If you already paid, do not pay again; submit the transaction reference instead. Verify the recipient and amount in your UPI app.").setNegativeButton("Cancel",null).setPositiveButton("Open payment app"){_,_->
+   val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,uri)
+   if(phonePe)intent.setPackage("com.phonepe.app")
+   try{startActivity(if(phonePe)intent else android.content.Intent.createChooser(intent,"Pay with UPI"))}catch(e:android.content.ActivityNotFoundException){notice("UPI app unavailable. Choose another UPI app.")}
+  }.show()
+ }
+ private fun LinearLayout.directUpiCard(j:JSONObject){
+  if(j.optString("paymentMethod")!="DIRECT_UPI")return
+  if(j.optString("status")!="DONE"){label("UPI payable after completed service",13);return}
+  val claim=j.optJSONObject("upiClaim")
+  if(claim!=null){label(if(claim.optString("status")=="VERIFIED")"Payment manually verified" else "Payment reference submitted · awaiting bank verification",14,true);return}
+  if(!directUpiAvailable()){label("Direct UPI unavailable. Contact the administrator before paying.",14);return}
+  label("Pay after service · ₹"+j.optInt("total"),18,true)
+  label("Real UPI transfer only for an actual completed service. Payment is not automatic or verified by the app.",13)
+  btn("Pay with PhonePe"){openDirectUpi(j,true)}
+  btn("Pay with another UPI app"){openDirectUpi(j,false)}
+  btn("Submit payment reference"){
+   val form=LinearLayout(this@Main).apply{orientation=1;setPadding(dp(18),dp(8),dp(18),dp(8))}
+   form.label("Enter the 12-digit reference from your successful bank transfer, not a PIN or OTP.",14)
+   val ref=form.field("12-digit UPI transaction reference").apply{inputType=android.text.InputType.TYPE_CLASS_NUMBER;filters=arrayOf(InputFilter.LengthFilter(12))}
+   val dialog=AlertDialog.Builder(this@Main).setTitle("Submit payment reference").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Submit",null).create()
+   dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+    val value=ref.text.toString().trim()
+    if(!value.matches(Regex("[0-9]{12}")))notice("Enter the 12-digit transaction reference")
+    else{dialog.dismiss();request("upiClaim",JSONObject().put("id",j.getString("id")).put("reference",value))}
+   }}
+   dialog.show()
+  }
+ }
  private fun paymentLabel(j:JSONObject):String{
+  if(j.optString("paymentMethod")=="DIRECT_UPI")return if(j.optJSONObject("upiClaim")?.optString("status")=="VERIFIED")"UPI · verified" else "UPI · due / unverified"
   val i=paymentKeys.indexOf(j.optString("paymentMethod"))
   return if(i>=0)paymentMethods[i]+if(j.optString("payment")=="TEST_REFUNDED")" · refunded (test)" else "" else j.optString("payment")
  }
@@ -451,7 +523,7 @@ class Main:Activity(){
  }
 
  private fun savedAddressPin()=if(firebaseMode())cloudSavedAddress?.let{Demo.pin(it)} else Demo.pin(JSONObject().put("latitude",checkoutPrefs.getString("savedLat",null)?.toDoubleOrNull()).put("longitude",checkoutPrefs.getString("savedLng",null)?.toDoubleOrNull()))
- private fun preferredPaymentIndex()=paymentKeys.indexOf(checkoutPrefs.getString("preferredPayment","CASH").orEmpty()).takeIf{it in 0 until paymentKeys.lastIndex}?:0
+ private fun preferredPaymentIndex()=paymentKeys.indexOf(checkoutPrefs.getString("preferredPayment","CASH").orEmpty()).takeIf{it in 0 until paymentKeys.lastIndex&&(paymentKeys[it]!="DIRECT_UPI"||directUpiAvailable())}?:0
  fun preferredPaymentLabel()=paymentMethods[preferredPaymentIndex()]
  fun managePaymentMethods(){
   var selected=preferredPaymentIndex()
@@ -666,6 +738,7 @@ class Main:Activity(){
         AlertDialog.Builder(this@Main).setTitle("Choose a new visit time").setView(wrap).setNegativeButton("Back",null)
          .setPositiveButton("Save"){_,_->request("jobs/"+j.getString("id")+"/RESCHEDULE",JSONObject().put("slot",dates()[day.selectedItemPosition]+"T"+times[time.selectedItemPosition]))}.show()
        }
+       if(!partner&&firebaseMode())directUpiCard(j)
        if(!partner&&status=="DONE"){
         btn("View receipt"){
          AlertDialog.Builder(this@Main).setTitle("Test service receipt").setMessage(j.getString("items")+"\nReference: "+j.getString("id").take(8)+"\nTotal: ₹"+j.getInt("total")+"\nPayment: "+j.getString("payment")+"\nNot a tax invoice.").setPositiveButton("Close",null).show()
@@ -847,9 +920,11 @@ class Main:Activity(){
        }
        2->{
         label("Select a payment method · ₹"+due,18,true)
-        label("Simulation only. No money is collected and no card information is needed.",14)
+        label(if(directUpiAvailable())"Direct UPI is payable only after a real completed visit. Other online methods are simulations." else "Simulation only. No money is collected and no card information is needed.",14)
         val pay=RadioGroup(this@Main).apply{orientation=RadioGroup.VERTICAL}
+        if(paymentKeys[payIndex]=="DIRECT_UPI"&&!directUpiAvailable())payIndex=0
         paymentMethods.forEachIndexed{i,name->
+         if(paymentKeys[i]=="DIRECT_UPI"&&!directUpiAvailable())return@forEachIndexed
          pay.addView(RadioButton(this@Main).apply{
           id=1000+i;text=name;textSize=15f;minHeight=dp(50);setTextColor(ink);setPadding(dp(10),0,dp(10),0)
           buttonTintList=android.content.res.ColorStateList.valueOf(green)
@@ -878,7 +953,7 @@ class Main:Activity(){
          label("Payment method",18,true)
          label(paymentMethods[payIndex])
          btn("Edit payment"){checkoutEdit(2)}
-         label("No payment will be collected in this test.",13)
+         label(if(paymentKeys[payIndex]=="DIRECT_UPI")"No advance payment. Pay by UPI only after an actual service is completed; administrator verification required." else "No payment will be collected in this test.",13)
         }
         if(url.isNotBlank())label("The test server calculates the final price at booking.",14)
         root.panel(box=true).apply{with(explore){action("Confirm test booking · ₹"+due){
