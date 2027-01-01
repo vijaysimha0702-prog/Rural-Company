@@ -74,13 +74,13 @@ class Main:Activity(){
   }
   panel(box=true).apply{
    label("Live service bookings",20,true)
-   val enabled=state.optJSONObject("liveSettings")?.optBoolean("enabled")==true
+   val enabled=state.optJSONObject("liveSettings")?.optBoolean("enabled",true)?:true
    val decisions=state.optJSONObject("decisions")?:JSONObject()
    val hasPartner=decisions.keys().asSequence().any{decisions.optBoolean(it)}
    label(if(enabled)"Accepting real booking requests" else "Paused · no real booking requests",15,true)
-   if(!hasPartner)label("Approve at least one real service partner before launch.",14)
-   if(enabled||hasPartner)btn(if(enabled)"Pause live bookings" else "Enable live bookings"){
-    AlertDialog.Builder(this@Main).setTitle(if(enabled)"Pause new live bookings?" else "Launch real services?").setMessage(if(enabled)"Existing live bookings remain accessible." else "Customers can request actual visits. Confirm partner availability, prices and business readiness before enabling.").setNegativeButton("Cancel",null).setPositiveButton("Confirm"){_,_->loadAdmin(liveEnabled=!enabled)}.show()
+   if(!hasPartner)label("No approved partners yet. Requests can be saved; visits are not confirmed until a partner accepts.",14)
+   btn(if(enabled)"Pause live bookings" else "Enable live bookings"){
+    AlertDialog.Builder(this@Main).setTitle(if(enabled)"Pause new live bookings?" else "Accept booking requests?").setMessage(if(enabled)"Existing live bookings remain accessible." else "Customers can submit a request even without a partner. No visit is confirmed or money collected until a partner accepts and completes the service.").setNegativeButton("Cancel",null).setPositiveButton("Confirm"){_,_->loadAdmin(liveEnabled=!enabled)}.show()
    }
   }
   panel(box=true).apply{
@@ -229,7 +229,7 @@ class Main:Activity(){
  fun beginCheckout(){
   if(cart.values.none{it>0})return
   if(firebaseMode()){
-   if(liveMode()&&!liveReady()){notice("Real bookings are paused until services are ready.");return}
+   if(liveMode()&&!liveReady()){notice("New booking requests are paused. Please try again later.");return}
    if(accountAuth.summary()?.name.isNullOrBlank()){notice("Complete your Firebase profile first.");accountAuth.open();return}
   }else if(!verified){verifyDemo();return}
   if(address.isBlank()){
@@ -654,7 +654,7 @@ class Main:Activity(){
    }
   }else with(page){
    if(!partner)setPadding(dp(16),dp(12),dp(16),dp(12))
-   label(if(liveMode())if(liveReady())"Live services · pay after your visit" else "Live services · new bookings paused" else if(firebaseMode())"Cloud test bookings · no real payment or dispatch" else if(url.isBlank())"On-device demo  •  Use sample data only" else "Test server",12).apply{
+   label(if(liveMode())if(liveReady())"Live booking requests · pay after service" else "Live services · new bookings paused" else if(firebaseMode())"Cloud test bookings · no real payment or dispatch" else if(url.isBlank())"On-device demo  •  Use sample data only" else "Test server",12).apply{
     background=surface(mint,10);setTextColor(green);setPadding(dp(10),dp(8),dp(10),dp(8))
    }
    when(tab){
@@ -717,7 +717,7 @@ class Main:Activity(){
      for(j in ordered){
       val status=j.getString("status")
       panel(box=true).apply{
-       val statusName=mapOf("OPEN" to "Awaiting partner","ACCEPTED" to "Accepted","STARTED" to "In progress","DONE" to "Completed","CANCELLED" to "Cancelled")[status]?:status
+       val statusName=mapOf("OPEN" to (if(liveMode())"Pending assignment" else "Awaiting partner"),"ACCEPTED" to "Accepted","STARTED" to "In progress","DONE" to "Completed","CANCELLED" to "Cancelled")[status]?:status
        val statusColor=when(status){"OPEN"->Color.rgb(125,83,20);"CANCELLED"->Color.rgb(151,49,41);"STARTED"->Color.rgb(34,79,137);else->green}
        val statusBg=when(status){"OPEN"->Color.rgb(255,245,222);"CANCELLED"->Color.rgb(255,239,236);"STARTED"->Color.rgb(232,240,255);else->mint}
        panel(true).apply{
@@ -748,7 +748,7 @@ class Main:Activity(){
        }else if(partner)label("Customer name and address available after acceptance",13)
        panel(true).apply{label("₹"+j.getInt("total"),20,true,true);label(paymentLabel(j),13).layoutParams.width=-2}
        label("Reference: "+j.getString("id").take(8),12)
-       if(partner||status in listOf("OPEN","ACCEPTED","STARTED"))label(when(status){"OPEN"->"Waiting for a partner to accept";"ACCEPTED"->"Partner assigned · visit scheduled";"STARTED"->"Work started";"DONE"->"Service complete";"CANCELLED"->"Booking cancelled";else->status},14)
+       if(partner||status in listOf("OPEN","ACCEPTED","STARTED"))label(when(status){"OPEN"->if(liveMode())"Awaiting partner assignment · visit not confirmed" else "Waiting for a partner to accept";"ACCEPTED"->"Partner assigned · visit scheduled";"STARTED"->"Work started";"DONE"->"Service complete";"CANCELLED"->"Booking cancelled";else->status},14)
        if(partner&&j.optBoolean("noCall"))label("Preference: avoid calling before arrival",13)
        val next=if(partner)mapOf("OPEN" to "ACCEPTED","ACCEPTED" to "STARTED","STARTED" to "DONE")[status] else if(status in listOf("OPEN","ACCEPTED"))"CANCELLED" else null
        if(!partner&&status in listOf("OPEN","ACCEPTED"))btn("Reschedule"){
@@ -810,10 +810,10 @@ class Main:Activity(){
        label("Payment summary",18,true)
        grouped.forEach{(family,items)->label((if(family==3)"Electrician" else if(family==4)"Plumber" else if(family==8)"Carpenter" else spec(family)?.name?:"Services")+"    ₹"+items.sumOf{(cart[it.getInt("id")]?:0)*it.getInt("price")})}
        panel(true).apply{label("Services",14,false,true);label("₹"+total,15,true).layoutParams.width=-2}
-       panel(true).apply{label("Demo booking fee",14,false,true);label("₹"+DEMO_FEE,15,true).layoutParams.width=-2}
+       panel(true).apply{label(if(liveMode())"Booking fee" else "Demo booking fee",14,false,true);label("₹"+DEMO_FEE,15,true).layoutParams.width=-2}
        if(discount>0)panel(true).apply{label("RURAL10 discount",14,false,true);label("−₹"+discount,15,true).apply{layoutParams.width=-2;setTextColor(green)}}
        addView(View(this@Main).apply{setBackgroundColor(line)},LinearLayout.LayoutParams(-1,dp(1)))
-       panel(true).apply{label("Total",19,true,true);label("₹"+due,24,true).layoutParams.width=-2}
+       panel(true).apply{label(if(liveMode())"Estimated total" else "Total",19,true,true);label("₹"+due,24,true).layoutParams.width=-2}
        with(explore){txt(if(coupon=="")"Apply RURAL10  ·  10% off up to ₹200" else "Remove coupon",14,teal,true).apply{
         pad(0,12);tap{coupon=if(coupon=="")"RURAL10" else "";render()}
        }}
@@ -824,7 +824,7 @@ class Main:Activity(){
       addView(pref)
       if(!firebaseMode()&&url.isBlank()&&accountAuth.cloudIdentity()==null)btn("Sign in for cloud booking"){accountAuth.open()}
       label(if(liveMode())"Next: address, requested appointment and payment after service." else "Next: address, appointment, payment method and review. No actual payment or SMS.",14)
-      label("Cancellation: cancel from Bookings before a partner accepts.",14)
+      label(if(liveMode())"Your visit is not confirmed until a partner accepts. Cancel from Bookings before work starts." else "Cancellation: cancel from Bookings before a partner accepts.",14)
      }else{
       with(explore){action("Browse services"){group=-1;term="";go("Services")}}
      }
@@ -991,7 +991,7 @@ class Main:Activity(){
     }
     "Confirmation"->{
      label(if(liveMode())"Booking request received" else "Test booking confirmed",26,true)
-     label("Awaiting partner",20,true)
+     label(if(liveMode())"Awaiting partner assignment" else "Awaiting partner",20,true)
      label("Booking reference: "+lastBookingId.take(8),14)
      val booked=(0 until jobs.length()).map{jobs.getJSONObject(it)}.firstOrNull{it.optString("id")==lastBookingId}
      if(booked!=null)panel(box=true).apply{
@@ -1000,7 +1000,7 @@ class Main:Activity(){
       label(booked.getString("slot").replace("T","  "))
       label("₹"+booked.getInt("total"),20,true)
      }
-     label(if(liveMode())"Your request is saved. Wait for a partner to accept. No advance payment is collected." else if(firebaseMode())"An approved Rural Partner on another phone can now accept this cloud test booking. No real visit or payment will take place." else "The partner test app can now accept your booking. No real visit or payment will take place.",14)
+     label(if(liveMode())"Your request is saved even if no partner is available. The visit is not confirmed until a partner accepts. No advance payment is collected." else if(firebaseMode())"An approved Rural Partner on another phone can now accept this cloud test booking. No real visit or payment will take place." else "The partner test app can now accept your booking. No real visit or payment will take place.",14)
      with(explore){action("View bookings"){tab="Jobs";render();request()}}
      btn("Continue shopping"){tab="Home";render()}
     }

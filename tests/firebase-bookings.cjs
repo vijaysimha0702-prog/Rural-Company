@@ -107,11 +107,20 @@ const { ref, set, get, update, query, orderByChild, equalTo, serverTimestamp, ru
   const id4='00000000-0000-4000-8000-000000000004';
   const lq='liveBookingQueue/'+id4, ld='liveBookingDetails/'+id4, lp='liveUpiClaims/'+id4;
   const liveRow={...direct,id:id4};
-  const launched={enabled:true,readyPartnerUid:'partner'};
+  const launched={enabled:true,readyPartnerUid:''};
   await assertFails(set(ref(customer,'liveSettings'),launched));
-  await assertFails(set(ref(admin,'liveSettings'),{enabled:true,readyPartnerUid:'customer'}));
-  await assertFails(update(ref(customer),{[lq]:liveRow,[ld]:detail}));
-  await assertSucceeds(set(ref(admin,'liveSettings'),launched));
+  // With no partners and no launch setting, real cash requests may be saved.
+  await env.withSecurityRulesDisabled(async ctx=>set(ref(ctx.database(),'partners'),null));
+  const noPartnerId='00000000-0000-4000-8000-000000000007';
+  const nq='liveBookingQueue/'+noPartnerId, nd='liveBookingDetails/'+noPartnerId;
+  await assertSucceeds(update(ref(customer),{[nq]:{...liveRow,id:noPartnerId,paymentMethod:'CASH'},[nd]:detail}));
+  assert.equal((await get(ref(customer,nq))).val().status,'OPEN');
+  await assertFails(update(ref(partner,nq),{status:'ACCEPTED',partnerUid:'partner',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertFails(get(ref(partner,nd)));
+  await assertFails(set(ref(customer,'liveUpiClaims/'+noPartnerId),claim));
+  await assertSucceeds(set(ref(admin,'liveSettings'),{enabled:false,readyPartnerUid:''}));
+  await assertSucceeds(set(ref(admin,'liveSettings'),launched)); // resume without a partner
+  await env.withSecurityRulesDisabled(async ctx=>set(ref(ctx.database(),'partners'),{partner:true,rival:true,other:true}));
   assert.equal((await assertSucceeds(get(ref(customer,'liveSettings/enabled')))).val(),true);
   await assertFails(get(ref(customer,'liveSettings')));
   await assertFails(update(ref(customer),{[lq]:{...liveRow,payment:'TEST',paymentMethod:'UPI'},[ld]:detail}));
@@ -146,7 +155,7 @@ const { ref, set, get, update, query, orderByChild, equalTo, serverTimestamp, ru
   await assertFails(update(ref(admin,lp),{status:'VERIFIED'}));
   await assertSucceeds(update(ref(admin),{[lp+'/status']:'VERIFIED','liveUpiVerifiedRefs/123456789012':id4}));
   assert.equal((await get(ref(customer,lp))).val().status,'VERIFIED');
-  console.log('PASS separate live and test queues, admin launch gate, contact requirement, live payments only, pause and continue existing visits');
+  console.log('PASS separate live and test queues, no-partner requests and admin pause, contact requirement, live payments only, pause and continue existing visits');
   console.log('PASS cloud auth, atomic booking, owner privacy, partner approval, single acceptance, lifecycle, rating, address and direct UPI rules');
  }finally{await env.cleanup();}
 })().catch(e=>{console.error(e);process.exit(1)});

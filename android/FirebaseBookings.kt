@@ -43,6 +43,10 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
  private val upiClaims=if(live)"liveUpiClaims" else "upiClaims"
  private val upiRefs=if(live)"liveUpiVerifiedRefs" else "upiVerifiedRefs"
  private fun liveSettings()=request("liveSettings").value as? JSONObject?:JSONObject()
+ private fun acceptingLiveRequests():Boolean{
+  val value=request("liveSettings/enabled").value
+  return value==true||value==null||value==JSONObject.NULL
+ }
  private fun query(field:String,value:String):JSONObject{
   val q="&orderBy="+enc(JSONObject.quote(field))+"&equalTo="+enc(JSONObject.quote(value))
   return request(queue,query=q).value as? JSONObject?:JSONObject()
@@ -52,7 +56,7 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
   val result=Demo.initial()
   val jobs=JSONArray()
   val rows=linkedMapOf<String,JSONObject>()
-  result.put("liveEnabled",request("liveSettings/enabled").value==true)
+  result.put("liveEnabled",acceptingLiveRequests())
   if(!partner&&live)result.put("upiConfig",request(upiConfig).value as? JSONObject?:JSONObject())
   fun collect(source:JSONObject){source.keys().forEach{key->source.optJSONObject(key)?.let{rows[key]=it}}}
   if(partner){
@@ -100,11 +104,7 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
  }
  fun configureLive(enabled:Boolean):JSONObject{
   require(live&&request("admins/${identity.uid}").value==true){"Administrator access required"}
-  val partnerId=if(enabled){
-   val partners=request("partners").value as? JSONObject?:JSONObject()
-   partners.keys().asSequence().firstOrNull{partners.optBoolean(it)}?:error("Approve at least one real service partner first")
-  }else ""
-  request("liveSettings","PUT",JSONObject().put("enabled",enabled).put("readyPartnerUid",partnerId))
+  request("liveSettings","PUT",JSONObject().put("enabled",enabled).put("readyPartnerUid",""))
   return adminState()
  }
  fun configureUpi(vpa:String,enabled:Boolean):JSONObject{
@@ -170,7 +170,7 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
   // Reuse pricing and field validation from the local test booking model.
   val q=JSONObject(input.toString())
   if(live){
-   require(request("liveSettings/enabled").value==true){"Live bookings are paused"}
+   require(acceptingLiveRequests()){"Live bookings are paused"}
    require(q.optString("paymentMethod") in listOf("CASH","DIRECT_UPI")){"Choose a real payment method"}
    require(q.optString("customerMobile").isNotBlank()){"A contact number is required for real visits"}
   }else require(q.optString("paymentMethod")!="DIRECT_UPI"){"Direct UPI is only available for live bookings"}

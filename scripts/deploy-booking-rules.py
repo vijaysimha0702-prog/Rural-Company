@@ -26,6 +26,11 @@ legacy = {
 legacy["bookingQueue"]=json.loads(json.dumps(expected["bookingQueue"]))
 legacy["bookingQueue"]["$id"]["paymentMethod"][".validate"]="newData.isString() && newData.val().matches(/^(CASH|UPI|GPAY|PHONEPE|PAYTM|CREDIT_CARD|DEBIT_CARD|WALLET|NET_BANKING|PAY_LATER)$/)"
 legacy["bookingQueue"]["$id"]["payment"][".validate"]="newData.isString() && newData.val().matches(/^(CASH|TEST|TEST_REFUNDED)$/) && ((newData.val() == 'CASH' && newData.parent().child('paymentMethod').val() == 'CASH') || (newData.val() != 'CASH' && newData.parent().child('paymentMethod').val() != 'CASH'))"
+# Exact v1.6.40 rules are eligible for the request-only launch upgrade.
+legacy["liveBookingQueue"]=json.loads(json.dumps(expected["liveBookingQueue"]))
+legacy["liveBookingQueue"]["$id"][".write"]=legacy["liveBookingQueue"]["$id"][".write"].replace("(!root.child('liveSettings').child('enabled').exists() || root.child('liveSettings').child('enabled').val() == true)","root.child('liveSettings').child('enabled').val() == true")
+legacy["liveSettings"]=json.loads(json.dumps(expected["liveSettings"]))
+legacy["liveSettings"][".validate"]="newData.hasChildren(['enabled','readyPartnerUid']) && newData.child('readyPartnerUid').isString() && ((newData.child('enabled').val() == false && newData.child('readyPartnerUid').val() == '') || (newData.child('enabled').val() == true && root.child('partners').child(newData.child('readyPartnerUid').val()).val() == true))"
 for name in ("bookingQueue","bookingDetails","partners","partnerApplications","addresses","services","admins","upiConfig","upiClaims","upiVerifiedRefs","liveSettings","liveBookingQueue","liveBookingDetails","liveUpiConfig","liveUpiClaims","liveUpiVerifiedRefs"):
     previous=current["rules"].get(name)
     if previous is not None and previous!=expected[name] and previous!=legacy.get(name):
