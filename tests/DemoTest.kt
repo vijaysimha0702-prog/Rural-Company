@@ -74,11 +74,29 @@ fun main(){
  check(state.getJSONArray("jobs").getJSONObject(0).getInt("rating")==5)
  check(runCatching{Demo.apply(state,"jobs/one/RATE",JSONObject().put("rating",2),false)}.isFailure)
  check(state.getJSONArray("jobs").getJSONObject(0).getString("status")=="DONE")
+ for(method in listOf("UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER","CASH")){
+  val mode=Demo.paymentMode(method)
+  check(Demo.allowedPayment(method,false))
+  check(Demo.allowedPayment(method,true)==(method=="CASH"))
+  val testState=Demo.apply(Demo.initial(),"jobs",book().put("payment",mode).put("paymentMethod",method),false)
+  val partnerRow=Demo.visibleState(testState,true).getJSONArray("jobs").getJSONObject(0)
+  check(partnerRow.getString("payment")==mode&&partnerRow.getString("paymentMethod")==method)
+  check(partnerRow.getInt("total")==1329)
+  Demo.apply(testState,"jobs/one/CANCELLED",JSONObject(),false)
+  val cancelled=testState.getJSONArray("jobs").getJSONObject(0)
+  check(cancelled.getString("payment")==if(mode=="TEST")"TEST_REFUNDED" else "CASH")
+ }
+ check(runCatching{Demo.apply(Demo.initial(),"jobs",book().put("payment","DECLINE").put("paymentMethod","DECLINE"),false)}.isFailure)
+ check(!Demo.allowedPayment("DIRECT_UPI",false,true))
+ check(!Demo.allowedPayment("DIRECT_UPI",true,false))
+ check(Demo.allowedPayment("DIRECT_UPI",true,true))
+ check(!Demo.allowedPayment("UNKNOWN",false))
+ check(Demo.paymentStatus("TEST").contains("no money"))
+ check(Demo.paymentStatus("TEST_REFUNDED").contains("refunded"))
+ println("PASS all payment methods, partner visibility, decline and simulated refunds")
  val packageBook=book().put("cart",JSONObject().put("101",1).put("3",1))
  val booked=Demo.apply(Demo.initial(),"jobs",packageBook,false).getJSONArray("jobs").getJSONObject(0)
  check(booked.getInt("total")==1378)
  check(booked.getString("items").contains("2 units"))
  println("PASS offline demo pricing, roles, duplicates and transitions")
 }
-
-

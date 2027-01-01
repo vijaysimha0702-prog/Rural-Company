@@ -30,6 +30,17 @@ object Demo {
   "UPI","GPAY","PHONEPE","PAYTM","CREDIT_CARD","DEBIT_CARD","WALLET","NET_BANKING","PAY_LATER"->"TEST"
   else->error("Unknown payment method")
  }
+ fun allowedPayment(method:String,live:Boolean,directUpi:Boolean=false):Boolean {
+  if(live)return method=="CASH"||(method=="DIRECT_UPI"&&directUpi)
+  return method!="DIRECT_UPI"&&runCatching{paymentMode(method)}.isSuccess
+ }
+ // Explicitly show the simulation result; never describe a test as actual payment.
+ fun paymentStatus(mode:String)=when(mode){
+  "TEST"->" · simulated success (no money)"
+  "TEST_REFUNDED"->" · refunded (test)"
+  "CASH"->" · no electronic payment"
+  else->""
+ }
  fun pin(q:JSONObject):Pair<Double,Double>?{
   val lat=q.optDouble("latitude");val lng=q.optDouble("longitude")
   return if(lat.isFinite()&&lng.isFinite()&&lat in -90.0..90.0&&lng in -180.0..180.0)lat to lng else null
@@ -129,4 +140,3 @@ object Demo {
   return state
  }
 }
-

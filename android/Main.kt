@@ -460,7 +460,7 @@ class Main:Activity(){
   if(j.optString("paymentMethod")=="DIRECT_UPI"&&!liveMode())return "Legacy test booking · contact support"
   if(j.optString("paymentMethod")=="DIRECT_UPI")return if(j.optJSONObject("upiClaim")?.optString("status")=="VERIFIED")"UPI · verified" else "UPI · due / unverified"
   val i=paymentKeys.indexOf(j.optString("paymentMethod"))
-  return if(i>=0)paymentMethods[i]+if(j.optString("payment")=="TEST_REFUNDED")" · refunded (test)" else "" else j.optString("payment")
+  return if(i>=0)paymentMethods[i]+Demo.paymentStatus(j.optString("payment")) else j.optString("payment")
  }
  private fun openMap(addr:String,pin:Pair<Double,Double>?,directions:Boolean){
   if(addr.isBlank()&&pin==null){notice("Enter the service address first");return}
@@ -500,7 +500,7 @@ class Main:Activity(){
  }
  private fun saveServiceAddress(){
   if(firebaseMode()){
-   if(!rememberAddress)return // Unchecking on checkout does not erase an existing cloud address.
+   if(!rememberAddress||!liveMode())return // Test addresses must not overwrite the shared live account address.
    val row=JSONObject().put("house",addressDraft.house.trim()).put("town",addressDraft.town.trim()).put("landmark",addressDraft.landmark.trim()).put("postal",addressDraft.postal.trim()).put("address",address)
    bookingPin?.let{row.put("latitude",it.first).put("longitude",it.second)}
    request("address",row);return
@@ -542,7 +542,21 @@ class Main:Activity(){
  }
 
  private fun savedAddressPin()=if(firebaseMode())cloudSavedAddress?.let{Demo.pin(it)} else Demo.pin(JSONObject().put("latitude",checkoutPrefs.getString("savedLat",null)?.toDoubleOrNull()).put("longitude",checkoutPrefs.getString("savedLng",null)?.toDoubleOrNull()))
- private fun allowedPayment(i:Int)=i in paymentKeys.indices && if(liveMode())paymentKeys[i]=="CASH"||(paymentKeys[i]=="DIRECT_UPI"&&directUpiAvailable()) else paymentKeys[i]!="DIRECT_UPI"
+ private fun allowedPayment(i:Int)=i in paymentKeys.indices && Demo.allowedPayment(paymentKeys[i],liveMode(),directUpiAvailable())
+ // A test checkout is a separate cloud booking, never a live request with a mock payment.
+ private fun switchCheckoutToTest(){
+  if(!liveMode()||busy)return
+  if(accountAuth.summary()?.name.isNullOrBlank()){notice("Complete your Firebase profile first.");accountAuth.open();return}
+  if(pendingBookingId.isNotBlank()){notice("Check My bookings before changing mode after a booking attempt.");return}
+  AlertDialog.Builder(this).setTitle("Switch to cloud test bookings?")
+   .setMessage("UPI, cards, wallets and net banking are simulated. No money or real service is involved. Your cart is kept; enter sample address and contact details again. Rural Partner must also use Cloud test bookings.")
+   .setNegativeButton("Stay live",null).setPositiveButton("Switch to test"){_,_->
+    if(!liveMode()||busy)return@setPositiveButton
+    liveSelected=false;payIndex=0;bookingFilter=0;pendingBookingId="";bookingError=""
+    address="";addressDraft=ServiceAddress();bookingPin=null;bookingName="Demo customer";bookingMobile="";rememberAddress=false
+    data=Demo.initial();cloudSavedAddress=null;checkoutStep=0;editFromReview=false;tab="Checkout";render();request()
+   }.show()
+ }
  private fun preferredPaymentIndex()=paymentKeys.indexOf(checkoutPrefs.getString("preferredPayment","CASH").orEmpty()).takeIf{it in 0 until paymentKeys.lastIndex&&allowedPayment(it)}?:0
  fun preferredPaymentLabel()=paymentMethods[preferredPaymentIndex()]
  fun managePaymentMethods(){
@@ -678,6 +692,10 @@ class Main:Activity(){
     "Jobs"->{
      panel(true).apply{label(if(partner)"Work queue" else "My bookings",24,true,true);btn("Refresh"){request()}}
      label(if(partner)"Status updates every 15 seconds" else "Bookings update automatically",12)
+     if(firebaseMode()){
+      btn(if(liveMode())"Switch to cloud test bookings" else "Switch to live bookings"){selectLocalMode(false,!liveMode())}
+      if(!liveMode())label("Test bookings only. Do not collect money or visit the address.",13,true)
+     }
      val activeStatuses=listOf("OPEN","ACCEPTED","STARTED")
      val all=(0 until jobs.length()).map{jobs.getJSONObject(it)}
      val activeCount=all.count{it.optString("status") in activeStatuses}
@@ -746,7 +764,7 @@ class Main:Activity(){
          }
         }
        }else if(partner)label("Customer name and address available after acceptance",13)
-       panel(true).apply{label("₹"+j.getInt("total"),20,true,true);label(paymentLabel(j),13).layoutParams.width=-2}
+       panel(box=true).apply{label("₹"+j.getInt("total"),20,true);label(paymentLabel(j),14)}
        label("Reference: "+j.getString("id").take(8),12)
        if(partner||status in listOf("OPEN","ACCEPTED","STARTED"))label(when(status){"OPEN"->if(liveMode())"Awaiting partner assignment · visit not confirmed" else "Waiting for a partner to accept";"ACCEPTED"->"Partner assigned · visit scheduled";"STARTED"->"Work started";"DONE"->"Service complete";"CANCELLED"->"Booking cancelled";else->status},14)
        if(partner&&j.optBoolean("noCall"))label("Preference: avoid calling before arrival",13)
@@ -823,6 +841,7 @@ class Main:Activity(){
       val pref=CheckBox(this@Main).apply{text="Avoid calling before arrival";isChecked=noCall;setOnCheckedChangeListener{_,checked->noCall=checked;saveCart()}}
       addView(pref)
       if(!firebaseMode()&&url.isBlank()&&accountAuth.cloudIdentity()==null)btn("Sign in for cloud booking"){accountAuth.open()}
+      if(liveMode())btn("Try online payments in test mode"){switchCheckoutToTest()}
       label(if(liveMode())"Next: address, requested appointment and payment after service." else "Next: address, appointment, payment method and review. No actual payment or SMS.",14)
       label(if(liveMode())"Your visit is not confirmed until a partner accepts. Cancel from Bookings before work starts." else "Cancellation: cancel from Bookings before a partner accepts.",14)
      }else{
@@ -887,7 +906,7 @@ class Main:Activity(){
          btn("Preview in Google Maps"){openMap(address,bookingPin,false)}
          if(bookingPin!=null)btn("Remove map pin"){bookingPin=null;render()}
         }
-        addView(CheckBox(this@Main).apply{text=if(firebaseMode())"Save address to my Firebase account" else "Remember this address on this phone";isChecked=rememberAddress;setOnCheckedChangeListener{_,checked->rememberAddress=checked}})
+        if(!firebaseMode()||liveMode())addView(CheckBox(this@Main).apply{text=if(firebaseMode())"Save address to my Firebase account" else "Remember this address on this phone";isChecked=rememberAddress;setOnCheckedChangeListener{_,checked->rememberAddress=checked}})
         root.panel(box=true).apply{with(explore){action(if(editFromReview)"Save address" else "Continue to schedule"){
          address=runCatching{addressDraft.validated()}.getOrElse{notice(it.message?:"Check the address");return@action}
          val details=runCatching{Demo.bookingContact(bookingName,bookingMobile)}.getOrElse{notice(it.message?:"Check booking contact");return@action}
@@ -940,7 +959,8 @@ class Main:Activity(){
        }
        2->{
         label("Select a payment method · ₹"+due,18,true)
-        label(if(liveMode())"Pay only after the service. Card and wallet payments are not available." else "Simulation only. No money is collected and no card information is needed.",14)
+        label(if(liveMode())"Pay only after the service. Simulated online payments are available in Cloud test bookings." else "Simulation only. No money is collected and no card information is needed.",14)
+        if(liveMode())btn("Try online payments in test mode"){switchCheckoutToTest()}
         val pay=RadioGroup(this@Main).apply{orientation=RadioGroup.VERTICAL}
         if(!allowedPayment(payIndex))payIndex=0
         paymentMethods.forEachIndexed{i,name->
@@ -1027,6 +1047,3 @@ class Main:Activity(){
   }
  }
 }
-
-
-

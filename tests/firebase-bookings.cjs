@@ -74,6 +74,24 @@ const { ref, set, get, update, query, orderByChild, equalTo, serverTimestamp, ru
   await assertSucceeds(update(ref(customer),{[q2]:{...row,id:id2},[d2]:detail}));
   await assertSucceeds(update(ref(customer,q2),{status:'CANCELLED',payment:'TEST_REFUNDED',cancelledAt:serverTimestamp(),updatedAt:serverTimestamp()}));
   await assertFails(update(ref(partner,q2),{status:'ACCEPTED',partnerUid:'partner',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  // Every supported mock method stays in the test queue, persists and is visible to an approved partner.
+  for(const [i,method] of ['UPI','GPAY','PHONEPE','PAYTM','CREDIT_CARD','DEBIT_CARD','WALLET','NET_BANKING','PAY_LATER','CASH'].entries()){
+   const mid='00000000-0000-4000-8000-'+String(100+i).padStart(12,'0');
+   const mq='bookingQueue/'+mid, md='bookingDetails/'+mid;
+   const mode=method==='CASH'?'CASH':'TEST';
+   const mock={...row,id:mid,payment:mode,paymentMethod:method};
+   await assertSucceeds(update(ref(customer),{[mq]:mock,[md]:detail}));
+   const stored=(await assertSucceeds(get(ref(partner,mq)))).val();
+   assert.equal(stored.payment,mode);assert.equal(stored.paymentMethod,method);assert.equal(stored.total,row.total);
+   await assertFails(update(ref(partner,mq),{paymentMethod:'DIRECT_UPI',updatedAt:serverTimestamp()}));
+   await assertSucceeds(update(ref(partner,mq),{status:'ACCEPTED',partnerUid:'partner',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+   const assigned=(await assertSucceeds(get(ref(partner,mq)))).val();
+   assert.equal(assigned.payment,mode);assert.equal(assigned.paymentMethod,method);
+   await assertSucceeds(update(ref(customer,mq),{status:'CANCELLED',payment:mode==='TEST'?'TEST_REFUNDED':mode,cancelledAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+   assert.equal((await assertSucceeds(get(ref(partner,mq)))).val().payment,mode==='TEST'?'TEST_REFUNDED':mode);
+   if(mode==='TEST')await assertFails(update(ref(customer),{['liveBookingQueue/'+mid]:mock,['liveBookingDetails/'+mid]:detail}));
+  }
+  console.log('PASS payment variants, simulated refund, partner visibility and live queue rejection');
   const address={house:'12 Sample Street',town:'SampleTown',landmark:'',postal:'515001',address:detail.address,latitude:12,longitude:77};
   await assertSucceeds(set(ref(customer,'addresses/customer'),address));
   await assertFails(get(ref(other,'addresses/customer')));
@@ -159,4 +177,3 @@ const { ref, set, get, update, query, orderByChild, equalTo, serverTimestamp, ru
   console.log('PASS cloud auth, atomic booking, owner privacy, partner approval, single acceptance, lifecycle, rating, address and direct UPI rules');
  }finally{await env.cleanup();}
 })().catch(e=>{console.error(e);process.exit(1)});
-
