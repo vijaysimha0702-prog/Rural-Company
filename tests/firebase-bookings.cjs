@@ -173,6 +173,48 @@ const { ref, set, get, update, query, orderByChild, equalTo, serverTimestamp, ru
   await assertFails(update(ref(admin,lp),{status:'VERIFIED'}));
   await assertSucceeds(update(ref(admin),{[lp+'/status']:'VERIFIED','liveUpiVerifiedRefs/123456789012':id4}));
   assert.equal((await get(ref(customer,lp))).val().status,'VERIFIED');
+  // Real checkout uses an opt-in advance method & immutable recipient, not the simulated queue.
+  await assertSucceeds(set(ref(admin,'liveSettings'),launched));
+  const aid='00000000-0000-4000-8000-000000000201';
+  const aq='liveBookingQueue/'+aid, ad='liveBookingDetails/'+aid, ap='liveUpiClaims/'+aid;
+  const advanceRow={...liveRow,id:aid,paymentMethod:'PHONEPE_ADVANCE',paymentRecipient:cfg.vpa};
+  await assertFails(update(ref(customer),{[aq]:advanceRow,[ad]:detail})); // not explicitly enabled
+  await assertFails(set(ref(customer,'liveUpiConfig'),{...cfg,advanceEnabled:true}));
+  await assertFails(set(ref(admin,'liveUpiConfig'),{...cfg,enabled:false,advanceEnabled:true}));
+  await assertSucceeds(set(ref(admin,'liveUpiConfig'),{...cfg,advanceEnabled:true}));
+  await assertFails(update(ref(customer),{[aq]:{...advanceRow,paymentRecipient:'wrong@bank'},[ad]:detail}));
+  await assertFails(update(ref(customer),{[aq]:{...advanceRow,paymentRecipient:null},[ad]:detail}));
+  await assertFails(update(ref(customer),{['bookingQueue/'+aid]:advanceRow,['bookingDetails/'+aid]:detail}));
+  await assertSucceeds(update(ref(customer),{[aq]:advanceRow,[ad]:detail}));
+  const attempt=()=>update(ref(partner,aq),{status:'ACCEPTED',partnerUid:'partner',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  await assertFails(attempt());
+  await assertFails(get(ref(partner,ap))); // no bank reference exposed
+  assert.equal((await assertSucceeds(get(ref(partner,ap+'/status')))).val(),null);
+  const advanceClaim={...claim,reference:'987654321012'};
+  await assertFails(set(ref(other,ap),advanceClaim));
+  await assertFails(set(ref(customer,ap),{...advanceClaim,amount:1}));
+  await assertFails(set(ref(customer,ap),{...advanceClaim,vpa:'wrong@bank'}));
+  await assertFails(set(ref(customer,ap),{...advanceClaim,status:'VERIFIED'}));
+  await assertSucceeds(set(ref(customer,ap),advanceClaim));
+  assert.equal((await assertSucceeds(get(ref(partner,ap+'/status')))).val(),'PENDING');
+  await assertFails(attempt());
+  await assertFails(update(ref(customer,ap),{status:'VERIFIED'}));
+  await assertFails(update(ref(admin,ap),{status:'VERIFIED'})); // needs atomic uniqueness index
+  await assertSucceeds(update(ref(admin),{[ap+'/status']:'VERIFIED','liveUpiVerifiedRefs/987654321012':aid}));
+  assert.equal((await assertSucceeds(get(ref(partner,ap+'/status')))).val(),'VERIFIED');
+  await assertSucceeds(attempt());
+  await assertSucceeds(update(ref(partner,aq),{status:'STARTED',startedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertSucceeds(update(ref(partner,aq),{status:'DONE',completedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertFails(set(ref(customer,ap),{...advanceClaim,reference:'987654321013'})); // cannot pay again via record
+  // Cancelled request preserves evidence and allows late submission for manual refund reconciliation.
+  const cid='00000000-0000-4000-8000-000000000202';
+  const caq='liveBookingQueue/'+cid,cad='liveBookingDetails/'+cid,cap='liveUpiClaims/'+cid;
+  await assertSucceeds(update(ref(customer),{[caq]:{...advanceRow,id:cid},[cad]:detail}));
+  await assertSucceeds(update(ref(customer,caq),{status:'CANCELLED',cancelledAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertSucceeds(set(ref(admin,'liveUpiConfig'),{...cfg,vpa:'new@bank',advanceEnabled:false}));
+  await assertSucceeds(set(ref(customer,cap),{...advanceClaim,reference:'987654321014'}));
+  assert.equal((await get(ref(customer,cap))).val().vpa,cfg.vpa);
+  console.log('PASS advance opt-in, immutable recipient, manual verification, partner gate and cancellation evidence');
   console.log('PASS separate live and test queues, no-partner requests and admin pause, contact requirement, live payments only, pause and continue existing visits');
   console.log('PASS cloud auth, atomic booking, owner privacy, partner approval, single acceptance, lifecycle, rating, address and direct UPI rules');
  }finally{await env.cleanup();}

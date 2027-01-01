@@ -82,7 +82,11 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
     }
    }
    if(row.optString("status")=="DONE"&&partner)row.remove("customerMobile")
-   if(live&&!partner&&row.optString("paymentMethod")=="DIRECT_UPI"&&row.optString("status")=="DONE"){
+   if(live&&row.optString("paymentMethod")=="PHONEPE_ADVANCE"){
+    val path=upiClaims+"/"+row.getString("id")
+    if(partner){val status=runCatching{request(path+"/status").value as? String}.getOrNull();if(status!=null)row.put("upiClaim",JSONObject().put("status",status))}
+    else (request(path).value as? JSONObject)?.let{row.put("upiClaim",it)}
+   }else if(live&&!partner&&row.optString("paymentMethod")=="DIRECT_UPI"&&row.optString("status")=="DONE"){
     (request(upiClaims+"/"+row.getString("id")).value as? JSONObject)?.let{row.put("upiClaim",it)}
    }
    jobs.put(row)
@@ -107,11 +111,12 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
   request("liveSettings","PUT",JSONObject().put("enabled",enabled).put("readyPartnerUid",""))
   return adminState()
  }
- fun configureUpi(vpa:String,enabled:Boolean):JSONObject{
+ fun configureUpi(vpa:String,enabled:Boolean,advanceEnabled:Boolean=false):JSONObject{
   require(request("admins/${identity.uid}").value==true){"Administrator access required"}
   require(vpa.matches(Regex("[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}"))){"Enter a valid receiving UPI ID"}
   require(live){"Live mode required"}
-  request(upiConfig,"PUT",JSONObject().put("vpa",vpa).put("enabled",enabled))
+  require(!advanceEnabled||enabled)
+  request(upiConfig,"PUT",JSONObject().put("vpa",vpa).put("enabled",enabled).put("advanceEnabled",advanceEnabled))
   return adminState()
  }
  fun verifyUpi(id:String):JSONObject{
@@ -152,10 +157,14 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
     val id=q.getString("id");require(id.matches(Regex("[a-f0-9-]{36}")))
     val ref=q.getString("reference");require(ref.matches(Regex("[0-9]{12}"))){"Enter the 12-digit bank transaction reference"}
     val booking=request("$queue/$id").value as? JSONObject?:error("Booking not found")
-    require(booking.optString("customerUid")==identity.uid&&booking.optString("status")=="DONE"&&booking.optString("paymentMethod")=="DIRECT_UPI")
-    val config=request(upiConfig).value as? JSONObject?:error("Direct UPI unavailable")
-    require(config.optBoolean("enabled")){"Direct UPI unavailable"}
-    request("$upiClaims/$id","PUT",JSONObject().put("customerUid",identity.uid).put("amount",booking.getInt("total")).put("vpa",config.getString("vpa")).put("reference",ref).put("status","PENDING").put("submittedAt",timestamp()))
+    require(booking.optString("customerUid")==identity.uid)
+    val advance=booking.optString("paymentMethod")=="PHONEPE_ADVANCE"
+    val recipient=if(advance){require(booking.optString("status") in listOf("OPEN","CANCELLED"));booking.getString("paymentRecipient")}else{
+     require(booking.optString("status")=="DONE"&&booking.optString("paymentMethod")=="DIRECT_UPI")
+     val config=request(upiConfig).value as? JSONObject?:error("Direct UPI unavailable")
+     require(config.optBoolean("enabled")){"Direct UPI unavailable"};config.getString("vpa")
+    }
+    request("$upiClaims/$id","PUT",JSONObject().put("customerUid",identity.uid).put("amount",booking.getInt("total")).put("vpa",recipient).put("reference",ref).put("status","PENDING").put("submittedAt",timestamp()))
    }
    else->change(path,q)
   }
@@ -171,10 +180,13 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
   val q=JSONObject(input.toString())
   if(live){
    require(acceptingLiveRequests()){"Live bookings are paused"}
-   require(q.optString("paymentMethod") in listOf("CASH","DIRECT_UPI")){"Choose a real payment method"}
+   require(q.optString("paymentMethod") in listOf("CASH","DIRECT_UPI","PHONEPE_ADVANCE")){"Choose a real payment method"}
    require(q.optString("customerMobile").isNotBlank()){"A contact number is required for real visits"}
-  }else require(q.optString("paymentMethod")!="DIRECT_UPI"){"Direct UPI is only available for live bookings"}
-  if(q.optString("paymentMethod")=="DIRECT_UPI")require((request(upiConfig).value as? JSONObject)?.optBoolean("enabled")==true){"Direct UPI is not available"}
+  }else require(q.optString("paymentMethod") !in listOf("DIRECT_UPI","PHONEPE_ADVANCE")){"Direct UPI is only available for live bookings"}
+  val method=q.optString("paymentMethod")
+  val config=if(method in listOf("DIRECT_UPI","PHONEPE_ADVANCE"))request(upiConfig).value as? JSONObject else null
+  if(method in listOf("DIRECT_UPI","PHONEPE_ADVANCE"))require(config?.optBoolean("enabled")==true){"Direct UPI is not available"}
+  if(method=="PHONEPE_ADVANCE")require(config?.optBoolean("advanceEnabled")==true){"PhonePe checkout is disabled"}
   val state=Demo.apply(Demo.initial(),"jobs",q,false)
   val job=state.getJSONArray("jobs").getJSONObject(0)
   val row=JSONObject().put("id",id).put("customerUid",identity.uid).put("partnerUid","")
@@ -183,6 +195,7 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
    .put("noCall",job.optBoolean("noCall")).put("createdAt",timestamp()).put("updatedAt",timestamp())
    .put("acceptedAt",0).put("startedAt",0).put("completedAt",0).put("cancelledAt",0).put("ratedAt",0)
    .put("rating",0).put("rescheduleCount",0)
+  if(method=="PHONEPE_ADVANCE")row.put("paymentRecipient",config!!.getString("vpa"))
   val detail=JSONObject().put("customerUid",identity.uid).put("customerName",job.getString("customerName"))
    .put("customerMobile",job.optString("customerMobile")).put("address",job.getString("address"))
    .put("cartJson",job.getJSONObject("cart").toString())
@@ -222,4 +235,3 @@ class FirebaseBookings(private val identity:CloudIdentity,private val partner:Bo
   request(key,"PUT",row,etag=etag)
  }
 }
-

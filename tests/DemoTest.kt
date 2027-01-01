@@ -91,6 +91,12 @@ fun main(){
  check(!Demo.allowedPayment("DIRECT_UPI",true,false))
  check(Demo.allowedPayment("DIRECT_UPI",true,true))
  check(!Demo.allowedPayment("UNKNOWN",false))
+ check(Demo.paymentMode("PHONEPE_ADVANCE")=="CASH")
+ check(!Demo.allowedPayment("PHONEPE_ADVANCE",false,true,true))
+ check(!Demo.allowedPayment("PHONEPE_ADVANCE",true,true,false))
+ check(!Demo.allowedPayment("PHONEPE_ADVANCE",true,false,true))
+ check(Demo.allowedPayment("PHONEPE_ADVANCE",true,true,true))
+
  check(Demo.paymentStatus("TEST").contains("no money"))
  check(Demo.paymentStatus("TEST_REFUNDED").contains("refunded"))
  println("PASS all payment methods, partner visibility, decline and simulated refunds")
