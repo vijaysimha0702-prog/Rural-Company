@@ -256,6 +256,174 @@
         ".write": "auth != null && root.child('admins').child(auth.uid).val() == true && !data.exists() && newData.isString() && $reference.matches(/^[0-9]{12}$/) && newData.parent().parent().child('upiClaims').child(newData.val()).child('reference').val() == $reference && newData.parent().parent().child('upiClaims').child(newData.val()).child('status').val() == 'VERIFIED'",
         ".read": "auth != null && root.child('admins').child(auth.uid).val() == true"
       }
+    },
+    "liveBookingQueue": {
+      ".indexOn": [
+        "customerUid",
+        "partnerUid",
+        "status"
+      ],
+      ".read": "auth != null && ((query.orderByChild == 'customerUid' && query.equalTo == auth.uid) || (root.child('partners').child(auth.uid).val() == true && ((query.orderByChild == 'status' && query.equalTo == 'OPEN') || (query.orderByChild == 'partnerUid' && query.equalTo == auth.uid))))",
+      "$id": {
+        ".read": "auth != null && (data.child('customerUid').val() == auth.uid || (root.child('partners').child(auth.uid).val() == true && (data.child('status').val() == 'OPEN' || data.child('partnerUid').val() == auth.uid)))",
+        ".write": "auth != null && newData.exists() && ((!data.exists() && root.child('liveSettings').child('enabled').val() == true && newData.child('customerUid').val() == auth.uid && root.child('users').child(auth.uid).exists() && newData.child('partnerUid').val() == '' && newData.child('status').val() == 'OPEN' && newData.child('rating').val() == 0 && newData.child('rescheduleCount').val() == 0 && newData.child('acceptedAt').val() == 0 && newData.child('startedAt').val() == 0 && newData.child('completedAt').val() == 0 && newData.child('cancelledAt').val() == 0 && newData.child('ratedAt').val() == 0 && newData.child('createdAt').val() == now && newData.child('updatedAt').val() == now && ( newData.child('payment').val() == 'CASH' || newData.child('payment').val() == 'TEST' )) || (data.exists() && newData.child('id').val() == data.child('id').val() && newData.child('customerUid').val() == data.child('customerUid').val() && newData.child('items').val() == data.child('items').val() && newData.child('total').val() == data.child('total').val() && newData.child('paymentMethod').val() == data.child('paymentMethod').val() && newData.child('noCall').val() == data.child('noCall').val() && newData.child('createdAt').val() == data.child('createdAt').val() && newData.child('updatedAt').val() == now && ((root.child('partners').child(auth.uid).val() == true && ((data.child('status').val() == 'OPEN' && newData.child('status').val() == 'ACCEPTED' && newData.child('acceptedAt').val() == now && newData.child('startedAt').val() == data.child('startedAt').val() && newData.child('completedAt').val() == data.child('completedAt').val() && newData.child('cancelledAt').val() == data.child('cancelledAt').val() && newData.child('ratedAt').val() == data.child('ratedAt').val() && data.child('customerUid').val() != auth.uid && newData.child('partnerUid').val() == auth.uid && data.child('partnerUid').val() == '' && newData.child('slot').val() == data.child('slot').val() && newData.child('payment').val() == data.child('payment').val() && newData.child('rating').val() == data.child('rating').val() && newData.child('rescheduleCount').val() == data.child('rescheduleCount').val()) || (data.child('status').val() == 'ACCEPTED' && newData.child('status').val() == 'STARTED' && newData.child('startedAt').val() == now && newData.child('acceptedAt').val() == data.child('acceptedAt').val() && newData.child('completedAt').val() == data.child('completedAt').val() && newData.child('cancelledAt').val() == data.child('cancelledAt').val() && newData.child('ratedAt').val() == data.child('ratedAt').val() && data.child('partnerUid').val() == auth.uid && newData.child('partnerUid').val() == data.child('partnerUid').val() && newData.child('slot').val() == data.child('slot').val() && newData.child('payment').val() == data.child('payment').val() && newData.child('rating').val() == data.child('rating').val() && newData.child('rescheduleCount').val() == data.child('rescheduleCount').val()) || (data.child('status').val() == 'STARTED' && newData.child('status').val() == 'DONE' && newData.child('completedAt').val() == now && newData.child('acceptedAt').val() == data.child('acceptedAt').val() && newData.child('startedAt').val() == data.child('startedAt').val() && newData.child('cancelledAt').val() == data.child('cancelledAt').val() && newData.child('ratedAt').val() == data.child('ratedAt').val() && data.child('partnerUid').val() == auth.uid && newData.child('partnerUid').val() == data.child('partnerUid').val() && newData.child('slot').val() == data.child('slot').val() && newData.child('payment').val() == data.child('payment').val() && newData.child('rating').val() == data.child('rating').val() && newData.child('rescheduleCount').val() == data.child('rescheduleCount').val()))) || (data.child('customerUid').val() == auth.uid && (((data.child('status').val() == 'OPEN' || data.child('status').val() == 'ACCEPTED') && newData.child('status').val() == 'CANCELLED' && newData.child('partnerUid').val() == data.child('partnerUid').val() && newData.child('slot').val() == data.child('slot').val() && newData.child('rating').val() == data.child('rating').val() && newData.child('rescheduleCount').val() == data.child('rescheduleCount').val() && newData.child('acceptedAt').val() == data.child('acceptedAt').val() && newData.child('startedAt').val() == data.child('startedAt').val() && newData.child('completedAt').val() == data.child('completedAt').val() && newData.child('ratedAt').val() == data.child('ratedAt').val() && newData.child('cancelledAt').val() == now && ((data.child('payment').val() == 'TEST' && newData.child('payment').val() == 'TEST_REFUNDED') || (data.child('payment').val() == 'CASH' && newData.child('payment').val() == 'CASH'))) || ((data.child('status').val() == 'OPEN' || data.child('status').val() == 'ACCEPTED') && newData.child('status').val() == data.child('status').val() && newData.child('partnerUid').val() == data.child('partnerUid').val() && newData.child('payment').val() == data.child('payment').val() && newData.child('rating').val() == data.child('rating').val() && newData.child('acceptedAt').val() == data.child('acceptedAt').val() && newData.child('startedAt').val() == data.child('startedAt').val() && newData.child('completedAt').val() == data.child('completedAt').val() && newData.child('cancelledAt').val() == data.child('cancelledAt').val() && newData.child('ratedAt').val() == data.child('ratedAt').val() && newData.child('slot').val() != data.child('slot').val() && newData.child('rescheduleCount').val() == data.child('rescheduleCount').val() + 1) || (data.child('status').val() == 'DONE' && data.child('rating').val() == 0 && newData.child('rating').val() >= 1 && newData.child('rating').val() <= 5 && newData.child('status').val() == data.child('status').val() && newData.child('partnerUid').val() == data.child('partnerUid').val() && newData.child('slot').val() == data.child('slot').val() && newData.child('payment').val() == data.child('payment').val() && newData.child('rescheduleCount').val() == data.child('rescheduleCount').val() && newData.child('acceptedAt').val() == data.child('acceptedAt').val() && newData.child('startedAt').val() == data.child('startedAt').val() && newData.child('completedAt').val() == data.child('completedAt').val() && newData.child('cancelledAt').val() == data.child('cancelledAt').val() && newData.child('ratedAt').val() == now))))))",
+        ".validate": "newData.hasChildren([\"id\", \"customerUid\", \"items\", \"total\", \"paymentMethod\", \"noCall\", \"createdAt\", \"partnerUid\", \"status\", \"slot\", \"payment\", \"updatedAt\", \"rating\", \"rescheduleCount\", \"acceptedAt\", \"startedAt\", \"completedAt\", \"cancelledAt\", \"ratedAt\"]) && newData.parent().parent().child('liveBookingDetails').child($id).child('customerUid').val() == newData.child('customerUid').val()",
+        "id": {
+          ".validate": "newData.isString() && newData.val() == $id && $id.matches(/^[a-f0-9-]{36}$/)"
+        },
+        "customerUid": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128"
+        },
+        "partnerUid": {
+          ".validate": "newData.isString() && newData.val().length <= 128"
+        },
+        "items": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 4000"
+        },
+        "total": {
+          ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10000000"
+        },
+        "paymentMethod": {
+          ".validate": "newData.isString() && newData.val().matches(/^(CASH|DIRECT_UPI)$/) && (newData.val() != 'DIRECT_UPI' || data.exists() || root.child('liveUpiConfig').child('enabled').val() == true)"
+        },
+        "payment": {
+          ".validate": "newData.isString() && newData.val() == 'CASH'"
+        },
+        "noCall": {
+          ".validate": "newData.isBoolean()"
+        },
+        "status": {
+          ".validate": "newData.isString() && newData.val().matches(/^(OPEN|ACCEPTED|STARTED|DONE|CANCELLED)$/)"
+        },
+        "slot": {
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}T(09|12|16):00$/)"
+        },
+        "rating": {
+          ".validate": "newData.isNumber() && (newData.val() == 0 || newData.val() == 1 || newData.val() == 2 || newData.val() == 3 || newData.val() == 4 || newData.val() == 5)"
+        },
+        "rescheduleCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now"
+        },
+        "updatedAt": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now"
+        },
+        "acceptedAt": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now"
+        },
+        "startedAt": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now"
+        },
+        "completedAt": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now"
+        },
+        "cancelledAt": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now"
+        },
+        "ratedAt": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= now"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "liveBookingDetails": {
+      "$id": {
+        ".read": "auth != null && (root.child('liveBookingQueue').child($id).child('customerUid').val() == auth.uid || (root.child('partners').child(auth.uid).val() == true && root.child('liveBookingQueue').child($id).child('partnerUid').val() == auth.uid && (root.child('liveBookingQueue').child($id).child('status').val() == 'ACCEPTED' || root.child('liveBookingQueue').child($id).child('status').val() == 'STARTED' || root.child('liveBookingQueue').child($id).child('status').val() == 'DONE')))",
+        ".write": "auth != null && !data.exists() && newData.exists() && newData.child('customerUid').val() == auth.uid && root.child('users').child(auth.uid).exists() && newData.parent().parent().child('liveBookingQueue').child($id).child('customerUid').val() == auth.uid && newData.parent().parent().child('liveBookingQueue').child($id).child('status').val() == 'OPEN'",
+        ".validate": "newData.hasChildren([\"customerUid\", \"customerName\", \"customerMobile\", \"address\", \"cartJson\"]) && ((!newData.child('latitude').exists() && !newData.child('longitude').exists()) || (newData.child('latitude').exists() && newData.child('longitude').exists()))",
+        "customerUid": {
+          ".validate": "newData.isString() && newData.val() == auth.uid"
+        },
+        "customerName": {
+          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 100"
+        },
+        "customerMobile": {
+          ".validate": "newData.isString() && newData.val().matches(/^\\+91[6-9][0-9]{9}$/)"
+        },
+        "address": {
+          ".validate": "newData.isString() && newData.val().length >= 5 && newData.val().length <= 200"
+        },
+        "cartJson": {
+          ".validate": "newData.isString() && newData.val().length <= 4000"
+        },
+        "latitude": {
+          ".validate": "newData.isNumber() && newData.val() >= -90 && newData.val() <= 90"
+        },
+        "longitude": {
+          ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "liveUpiConfig": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() == true && newData.exists()",
+      ".validate": "newData.hasChildren(['enabled','vpa'])",
+      "enabled": {
+        ".validate": "newData.isBoolean()"
+      },
+      "vpa": {
+        ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/)"
+      },
+      "$other": {
+        ".validate": false
+      }
+    },
+    "liveUpiClaims": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      "$id": {
+        ".read": "auth != null && root.child('liveBookingQueue').child($id).child('customerUid').val() == auth.uid",
+        ".write": "auth != null && newData.exists() && ((!data.exists() && root.child('liveBookingQueue').child($id).child('customerUid').val() == auth.uid && root.child('liveBookingQueue').child($id).child('status').val() == 'DONE' && root.child('liveBookingQueue').child($id).child('paymentMethod').val() == 'DIRECT_UPI' && root.child('liveUpiConfig').child('enabled').val() == true && newData.child('status').val() == 'PENDING' && newData.child('customerUid').val() == auth.uid && newData.child('amount').val() == root.child('liveBookingQueue').child($id).child('total').val() && newData.child('vpa').val() == root.child('liveUpiConfig').child('vpa').val() && newData.child('submittedAt').val() == now) || (auth != null && root.child('admins').child(auth.uid).val() == true && data.exists() && data.child('status').val() == 'PENDING' && newData.child('status').val() == 'VERIFIED' && newData.child('customerUid').val() == data.child('customerUid').val() && newData.child('amount').val() == data.child('amount').val() && newData.child('vpa').val() == data.child('vpa').val() && newData.child('reference').val() == data.child('reference').val() && newData.child('submittedAt').val() == data.child('submittedAt').val() && newData.parent().parent().child('liveUpiVerifiedRefs').child(data.child('reference').val()).val() == $id))",
+        ".validate": "newData.hasChildren(['customerUid','amount','vpa','reference','status','submittedAt'])",
+        "customerUid": {
+          ".validate": "newData.isString()"
+        },
+        "amount": {
+          ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10000000"
+        },
+        "vpa": {
+          ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}$/)"
+        },
+        "reference": {
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9]{12}$/)"
+        },
+        "status": {
+          ".validate": "newData.isString() && newData.val().matches(/^(PENDING|VERIFIED)$/)"
+        },
+        "submittedAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "liveUpiVerifiedRefs": {
+      "$reference": {
+        ".write": "auth != null && root.child('admins').child(auth.uid).val() == true && !data.exists() && newData.isString() && $reference.matches(/^[0-9]{12}$/) && newData.parent().parent().child('liveUpiClaims').child(newData.val()).child('reference').val() == $reference && newData.parent().parent().child('liveUpiClaims').child(newData.val()).child('status').val() == 'VERIFIED'",
+        ".read": "auth != null && root.child('admins').child(auth.uid).val() == true"
+      }
+    },
+    "liveSettings": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() == true",
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() == true && newData.exists()",
+      ".validate": "newData.hasChildren(['enabled','readyPartnerUid']) && newData.child('readyPartnerUid').isString() && ((!newData.child('enabled').val() && newData.child('readyPartnerUid').val() == '') || (newData.child('enabled').val() == true && root.child('partners').child(newData.child('readyPartnerUid').val()).val() == true))",
+      "enabled": {
+        ".validate": "newData.isBoolean()",
+        ".read": "auth != null"
+      },
+      "readyPartnerUid": {
+        ".validate": "newData.isString() && (newData.val() == '' || newData.val().matches(/^[A-Za-z0-9_-]{1,128}$/))"
+      },
+      "$other": {
+        ".validate": false
+      }
     }
   }
 }

@@ -120,7 +120,7 @@ class Explore(val a:Main){
  fun location(){
   val input=EditText(a);input.hint="Village, town or city";input.setText(prefs.getString("area",""));input.isSingleLine=true
   val wrap=LinearLayout(a);wrap.orientation=1;wrap.pad(22,6)
-  wrap.txt("India  ·  Demo service area",15,teal,true);wrap.place(input)
+  wrap.txt(if(a.liveMode())"India · Service area" else "India · Demo service area",15,teal,true);wrap.place(input)
   wrap.txt("Use current location",15,teal,true).apply{pad(0,14);tap{a.locate(input)}}
   AlertDialog.Builder(a).setTitle("Service area").setMessage("Use a sample location for this demo.").setView(wrap)
    .setPositiveButton("Save"){_,_->val area=input.text.toString().trim().take(60);prefs.edit().putString("area",area).apply();a.render()}
@@ -290,7 +290,7 @@ class Explore(val a:Main){
    box(false,0,1f){
     txt("Keep your home cool",23,navy,true);gap(6)
     txt("Cleaning, fault diagnosis, installation and removal.",14,muted)
-    gap(8);txt("Sample rates · test bookings",12,teal,true)
+    gap(8);txt(if(a.liveMode())"Estimated rates · confirm with your partner" else "Sample rates · test bookings",12,teal,true)
    }
    gap(10);pic("service1",94,106,14)
   }
@@ -345,7 +345,7 @@ class Explore(val a:Main){
    excluded.text=item?.excludes.orEmpty()
    val units=if(isCleaning)options.indexOfFirst{it.getInt("id")==acSelected}+1 else 1
    val saving=if(isCleaning)units*price(1)-price(acSelected) else 0
-   saveLabel.text=if(saving>0)"You save ₹$saving compared with individual cleaning" else "Test price · final total shown in cart"
+   saveLabel.text=if(saving>0)"You save ₹$saving compared with individual cleaning" else if(a.liveMode())"Estimated price · total shown in cart" else "Test price · final total shown in cart"
    acFooter?.text=if(selectedInFamily(acFamily).isNotEmpty())"Update cart  ·  ₹"+price(acSelected) else "Add to cart  ·  ₹"+price(acSelected)
   }
   fun LinearLayout.choice(item:JSONObject,w:Int=-1,weight:Float=0f){
@@ -405,7 +405,7 @@ class Explore(val a:Main){
   gap(18);txt("What’s included",17,navy,true);gap(6)
   txt(spec(id)?.scope.orEmpty(),15,muted).setLineSpacing(dp(3).toFloat(),1f)
   gap(8);txt("Not included",15,navy,true);txt(spec(id)?.excludes.orEmpty(),14,muted)
-  gap(6);txt(if(spec(id)?.source=="Rural demo")"Rural Company test rate" else "Reference-based test rate · not a live quote",12,muted)
+  gap(6);txt(if(a.liveMode())"Estimated rate · confirm before service" else if(spec(id)?.source=="Rural demo")"Rural Company test rate" else "Reference-based test rate · not a live quote",12,muted)
   gap(20)
   val n=a.cart[id]?:0
   box(true){
@@ -442,7 +442,7 @@ class Explore(val a:Main){
    }
   }
   gap(20);txt("When can I schedule?",15,navy,true);gap(5)
-  txt("Pick a time in the next 14 days at checkout. This is a test booking.",14,muted)
+  txt(if(a.liveMode())"Request a time in the next 14 days. Your partner must accept." else "Pick a time in the next 14 days at checkout. This is a test booking.",14,muted)
   gap(16);txt("Before your visit",15,navy,true);gap(5)
   txt("Confirm the professional’s identity and agree on any extra charges before work starts. Never share a banking PIN.",14,muted)
   gap(18);txt("Can I cancel?",15,navy,true);gap(5)
@@ -530,7 +530,7 @@ class Explore(val a:Main){
  }
  fun electricalPage(page:LinearLayout)=with(page){
   pad(16,12);top("Electrician")
-  box{background=shape(navy,20);pad(16,18);txt("Electrical care for your home",23,white,true);gap(8);txt("Choose the job and exact option before booking.",14,gold);gap(6);txt("Demo rates · materials quoted separately",13,white)}
+  box{background=shape(navy,20);pad(16,18);txt("Electrical care for your home",23,white,true);gap(8);txt("Choose the job and exact option before booking.",14,gold);gap(6);txt(if(a.liveMode())"Estimated rates · materials quoted separately" else "Demo rates · materials quoted separately",13,white)}
   gap(18);titleRow("Find your job")
   electricalTasks.chunked(3).forEachIndexed{r,items->
    box(true){
@@ -687,7 +687,7 @@ class Explore(val a:Main){
   txt("App settings",18,navy,true);gap(5)
   accountRow("settings","Check for updates","Rural Company · "+a.updater.versionName()){a.updater.check()}
   if(a.verified)accountRow("person","End test session","Clear the demo cart"){a.verified=false;a.coupon="";a.cart.clear();a.address="";go("Home")}
-  gap(10);txt(if(a.firebaseMode())"Cloud test bookings and simulated payments. No real visits." else "Demo bookings and payments only. Use sample details.",13,muted);gap(10)
+  gap(10);txt(if(a.liveMode())"Real visits and payment after service, when enabled by the administrator." else if(a.firebaseMode())"Cloud test bookings and simulated payments. No real visits." else "Demo bookings and payments only. Use sample details.",13,muted);gap(10)
  }
  fun bottom(root:LinearLayout,total:Int)=with(root){
   val count=a.cart.values.sum()
@@ -711,5 +711,6 @@ class Explore(val a:Main){
   }
  }
 }
+
 
 

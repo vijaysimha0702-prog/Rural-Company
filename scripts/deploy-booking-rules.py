@@ -26,7 +26,7 @@ legacy = {
 legacy["bookingQueue"]=json.loads(json.dumps(expected["bookingQueue"]))
 legacy["bookingQueue"]["$id"]["paymentMethod"][".validate"]="newData.isString() && newData.val().matches(/^(CASH|UPI|GPAY|PHONEPE|PAYTM|CREDIT_CARD|DEBIT_CARD|WALLET|NET_BANKING|PAY_LATER)$/)"
 legacy["bookingQueue"]["$id"]["payment"][".validate"]="newData.isString() && newData.val().matches(/^(CASH|TEST|TEST_REFUNDED)$/) && ((newData.val() == 'CASH' && newData.parent().child('paymentMethod').val() == 'CASH') || (newData.val() != 'CASH' && newData.parent().child('paymentMethod').val() != 'CASH'))"
-for name in ("bookingQueue","bookingDetails","partners","partnerApplications","addresses","services","admins","upiConfig","upiClaims","upiVerifiedRefs"):
+for name in ("bookingQueue","bookingDetails","partners","partnerApplications","addresses","services","admins","upiConfig","upiClaims","upiVerifiedRefs","liveSettings","liveBookingQueue","liveBookingDetails","liveUpiConfig","liveUpiClaims","liveUpiVerifiedRefs"):
     previous=current["rules"].get(name)
     if previous is not None and previous!=expected[name] and previous!=legacy.get(name):
         raise SystemExit("Existing cloud rule differs: "+name+". Admin review required.")
@@ -56,3 +56,4 @@ if missing:
     r=requests.patch(base+"/services.json",headers=headers,json=missing,timeout=25)
     r.raise_for_status()
 print("Firebase booking rules verified; missing catalogue entries added",len(missing))
+

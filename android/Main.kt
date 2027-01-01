@@ -34,22 +34,22 @@ class Main:Activity(){
   if(accountAuth.cloudIdentity()==null){notice("Sign in to an administrator account first");accountAuth.open();return}
   tab="Admin";loadAdmin()
  }
- private fun loadAdmin(target:String?=null,approve:Boolean=false,upiSettings:Pair<String,Boolean>?=null,verifyPayment:String?=null){
+ private fun loadAdmin(target:String?=null,approve:Boolean=false,upiSettings:Pair<String,Boolean>?=null,verifyPayment:String?=null,liveEnabled:Boolean?=null){
   val identity=accountAuth.cloudIdentity()?:return
   if(adminBusy&&adminUid==identity.uid)return
   if(adminUid!=identity.uid){adminState=null;adminUid=identity.uid}
   adminBusy=true;adminError="";render()
   Thread{
    val result=runCatching{
-    val api=FirebaseBookings(identity,false)
-    when{upiSettings!=null->api.configureUpi(upiSettings.first,upiSettings.second);verifyPayment!=null->api.verifyUpi(verifyPayment);target!=null->api.decidePartner(target,approve);else->api.adminState()}
+    val api=FirebaseBookings(identity,false,true)
+    when{liveEnabled!=null->api.configureLive(liveEnabled);upiSettings!=null->api.configureUpi(upiSettings.first,upiSettings.second);verifyPayment!=null->api.verifyUpi(verifyPayment);target!=null->api.decidePartner(target,approve);else->api.adminState()}
    }
    runOnUiThread{
     if(accountAuth.cloudIdentity()?.uid!=identity.uid||adminUid!=identity.uid)return@runOnUiThread
     adminBusy=false
     result.onSuccess{adminState=it}.onFailure{adminState=null;adminError=it.message?:"Unable to load administrator access"}
     if(tab=="Admin")render()
-    if(result.isSuccess){if(target!=null)notice(if(approve)"Partner approved" else "Partner request rejected");if(upiSettings!=null)notice("UPI settings saved");if(verifyPayment!=null)notice("Receipt manually verified")}
+    if(result.isSuccess){if(liveEnabled!=null)notice(if(liveEnabled)"Live bookings enabled" else "Live bookings paused");if(target!=null)notice(if(approve)"Partner approved" else "Partner request rejected");if(upiSettings!=null)notice("UPI settings saved");if(verifyPayment!=null)notice("Receipt manually verified")}
    }
   }.start()
  }
@@ -71,6 +71,17 @@ class Main:Activity(){
     }
    }
    return
+  }
+  panel(box=true).apply{
+   label("Live service bookings",20,true)
+   val enabled=state.optJSONObject("liveSettings")?.optBoolean("enabled")==true
+   val decisions=state.optJSONObject("decisions")?:JSONObject()
+   val hasPartner=decisions.keys().asSequence().any{decisions.optBoolean(it)}
+   label(if(enabled)"Accepting real booking requests" else "Paused · no real booking requests",15,true)
+   if(!hasPartner)label("Approve at least one real service partner before launch.",14)
+   if(enabled||hasPartner)btn(if(enabled)"Pause live bookings" else "Enable live bookings"){
+    AlertDialog.Builder(this@Main).setTitle(if(enabled)"Pause new live bookings?" else "Launch real services?").setMessage(if(enabled)"Existing live bookings remain accessible." else "Customers can request actual visits. Confirm partner availability, prices and business readiness before enabling.").setNegativeButton("Cancel",null).setPositiveButton("Confirm"){_,_->loadAdmin(liveEnabled=!enabled)}.show()
+   }
   }
   panel(box=true).apply{
    label("Direct UPI collection",20,true)
@@ -102,7 +113,7 @@ class Main:Activity(){
      label("Reference: "+claim.optString("reference"),14)
      label("Recipient: "+claim.optString("vpa"),13)
      if(!verified)btn("Verify received payment"){
-      AlertDialog.Builder(this@Main).setTitle("Verify against bank statement").setMessage("Confirm the exact credited amount, receiving account and unique transaction reference in your bank or PhonePe history. Do not rely on customer screenshots.").setNegativeButton("Cancel",null).setPositiveButton("I confirmed receipt"){_,_->loadAdmin(verifyPayment=id)}.show()
+      AlertDialog.Builder(this@Main).setTitle("Verify against bank statement").setMessage("Confirm the agreed service invoice, exact credited amount, receiving account and unique transaction reference in your bank or PhonePe history. Do not rely on customer screenshots.").setNegativeButton("Cancel",null).setPositiveButton("I confirmed receipt"){_,_->loadAdmin(verifyPayment=id)}.show()
      }
     }
    }
@@ -129,7 +140,7 @@ class Main:Activity(){
     if(stamp>0)label(java.time.Instant.ofEpochMilli(stamp).atZone(java.time.ZoneId.of("Asia/Kolkata")).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy · HH:mm")),13)
     if(!approved&&uid!=identity.uid)panel(true).apply{
      btn(if(decided)"Reconsider & approve" else "Approve",true){
-      AlertDialog.Builder(this@Main).setTitle("Approve partner?").setMessage("Grant this account access to open cloud test bookings?").setNegativeButton("Cancel",null).setPositiveButton("Approve"){_,_->loadAdmin(uid,true)}.show()
+      AlertDialog.Builder(this@Main).setTitle("Approve partner?").setMessage("Grant this account access to open cloud bookings, including real visits when enabled?").setNegativeButton("Cancel",null).setPositiveButton("Approve"){_,_->loadAdmin(uid,true)}.show()
      }
      if(!decided)btn("Reject",true){
       AlertDialog.Builder(this@Main).setTitle("Reject application?").setMessage("This partner will not see cloud jobs. You can reconsider the request later.").setNegativeButton("Cancel",null).setPositiveButton("Reject"){_,_->loadAdmin(uid,false)}.show()
@@ -148,11 +159,14 @@ class Main:Activity(){
  var key=""
  var busy=false
  private var localOverride=false
+ private var liveSelected=true
+ fun liveMode()=firebaseMode()&&liveSelected
+ private fun liveReady()=liveMode()&&data.optBoolean("liveEnabled")
  private var activeCloudUid:String?=null
  private var pendingBookingId=""
  private var cloudSavedAddress:JSONObject?=null
  fun firebaseMode()=url.isBlank()&&!localOverride&&accountAuth.cloudIdentity()!=null
- fun bookingModeLabel()=if(firebaseMode())"Firebase cloud bookings" else if(url.isBlank())"On-device demo" else "Test server"
+ fun bookingModeLabel()=if(liveMode())"Live bookings" else if(firebaseMode())"Cloud test bookings" else if(url.isBlank())"On-device demo" else "Test server"
  private fun cloudIdentity()=if(firebaseMode())accountAuth.cloudIdentity() else null
  fun accountSessionChanged(){
   val uid=cloudIdentity()?.uid
@@ -164,7 +178,9 @@ class Main:Activity(){
   if(tab=="Checkout"||tab=="Confirmation")tab=if(partner)"Jobs" else "Cart"
   if(!isFinishing&&!isDestroyed){render();if(!busy)request()}
  }
- private fun selectLocalMode(local:Boolean){
+ private fun selectLocalMode(local:Boolean,live:Boolean=true){
+  if(busy){notice("Wait for the current request");return}
+  liveSelected=live;pendingBookingId="";payIndex=0;bookingFilter=0
   url="";key="";localOverride=local
   accountSessionChanged()
   data=Demo.initial();tab=if(partner)"Jobs" else "Home";render();request()
@@ -213,6 +229,7 @@ class Main:Activity(){
  fun beginCheckout(){
   if(cart.values.none{it>0})return
   if(firebaseMode()){
+   if(liveMode()&&!liveReady()){notice("Real bookings are paused until services are ready.");return}
    if(accountAuth.summary()?.name.isNullOrBlank()){notice("Complete your Firebase profile first.");accountAuth.open();return}
   }else if(!verified){verifyDemo();return}
   if(address.isBlank()){
@@ -308,7 +325,7 @@ class Main:Activity(){
  override fun onBackPressed(){navigateBack()}
  override fun onResume(){super.onResume();updater.onResume();accountAuth.restore();handler.postDelayed(follow,15000);if(!busy&&tab in listOf("Home","Jobs"))request()}
  fun remote(path:String,q:JSONObject,identity:CloudIdentity?=cloudIdentity()):JSONObject{
-  if(identity!=null)return FirebaseBookings(identity,partner).run(path,q)
+  if(identity!=null)return FirebaseBookings(identity,partner,liveSelected).run(path,q)
   if(url.isBlank()){
    val res=contentResolver.call(Uri.parse("content://${packageName.substringBeforeLast('.')}.app.demo"),path,q.toString(),null)
    return JSONObject(res?.getString("data")?:error("Install and open Rural Company first"))
@@ -402,14 +419,14 @@ class Main:Activity(){
   }else if(code==42&&results.firstOrNull()==0)locating?.takeIf{it.isAttachedToWindow}?.let{locate(it)}
   else if(code==42)notice("Enter your town manually.")
  }
- private fun directUpiAvailable()=firebaseMode()&&!partner&&data.optJSONObject("upiConfig")?.optBoolean("enabled")==true
+ private fun directUpiAvailable()=liveMode()&&!partner&&data.optJSONObject("upiConfig")?.optBoolean("enabled")==true
  private fun openDirectUpi(j:JSONObject,phonePe:Boolean){
   val config=data.optJSONObject("upiConfig")?:return
   if(!directUpiAvailable()||j.optString("status")!="DONE"||j.has("upiClaim"))return
   val vpa=config.optString("vpa");val amount=j.optInt("total")
   if(!vpa.matches(Regex("[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,50}"))||amount<=0){notice("UPI recipient unavailable");return}
   val uri=Uri.Builder().scheme("upi").authority("pay").appendQueryParameter("pa",vpa).appendQueryParameter("pn","Rural Company").appendQueryParameter("am",amount.toString()+".00").appendQueryParameter("cu","INR").appendQueryParameter("tr",j.getString("id")).appendQueryParameter("tn","Rural Company service "+j.getString("id").take(8)).build()
-  AlertDialog.Builder(this).setTitle("Pay ₹"+amount+" by UPI").setMessage("This sends real money to "+vpa+". Pay only if a real service was delivered. If you already paid, do not pay again; submit the transaction reference instead. Verify the recipient and amount in your UPI app.").setNegativeButton("Cancel",null).setPositiveButton("Open payment app"){_,_->
+  AlertDialog.Builder(this).setTitle("Pay ₹"+amount+" by UPI").setMessage("This sends real money to "+vpa+". Pay only if a real service was delivered and the amount matches your agreed invoice. If you already paid, do not pay again; submit the transaction reference instead. Verify the recipient and amount in your UPI app.").setNegativeButton("Cancel",null).setPositiveButton("Open payment app"){_,_->
    val intent=android.content.Intent(android.content.Intent.ACTION_VIEW,uri)
    if(phonePe)intent.setPackage("com.phonepe.app")
    try{startActivity(if(phonePe)intent else android.content.Intent.createChooser(intent,"Pay with UPI"))}catch(e:android.content.ActivityNotFoundException){notice("UPI app unavailable. Choose another UPI app.")}
@@ -439,6 +456,8 @@ class Main:Activity(){
   }
  }
  private fun paymentLabel(j:JSONObject):String{
+  if(liveMode()&&j.optString("paymentMethod")=="CASH")return "Cash · not electronically verified"
+  if(j.optString("paymentMethod")=="DIRECT_UPI"&&!liveMode())return "Legacy test booking · contact support"
   if(j.optString("paymentMethod")=="DIRECT_UPI")return if(j.optJSONObject("upiClaim")?.optString("status")=="VERIFIED")"UPI · verified" else "UPI · due / unverified"
   val i=paymentKeys.indexOf(j.optString("paymentMethod"))
   return if(i>=0)paymentMethods[i]+if(j.optString("payment")=="TEST_REFUNDED")" · refunded (test)" else "" else j.optString("payment")
@@ -523,12 +542,13 @@ class Main:Activity(){
  }
 
  private fun savedAddressPin()=if(firebaseMode())cloudSavedAddress?.let{Demo.pin(it)} else Demo.pin(JSONObject().put("latitude",checkoutPrefs.getString("savedLat",null)?.toDoubleOrNull()).put("longitude",checkoutPrefs.getString("savedLng",null)?.toDoubleOrNull()))
- private fun preferredPaymentIndex()=paymentKeys.indexOf(checkoutPrefs.getString("preferredPayment","CASH").orEmpty()).takeIf{it in 0 until paymentKeys.lastIndex&&(paymentKeys[it]!="DIRECT_UPI"||directUpiAvailable())}?:0
+ private fun allowedPayment(i:Int)=i in paymentKeys.indices && if(liveMode())paymentKeys[i]=="CASH"||(paymentKeys[i]=="DIRECT_UPI"&&directUpiAvailable()) else paymentKeys[i]!="DIRECT_UPI"
+ private fun preferredPaymentIndex()=paymentKeys.indexOf(checkoutPrefs.getString("preferredPayment","CASH").orEmpty()).takeIf{it in 0 until paymentKeys.lastIndex&&allowedPayment(it)}?:0
  fun preferredPaymentLabel()=paymentMethods[preferredPaymentIndex()]
  fun managePaymentMethods(){
   var selected=preferredPaymentIndex()
   AlertDialog.Builder(this).setTitle("Manage payment methods")
-   .setSingleChoiceItems(paymentMethods.dropLast(1).toTypedArray(),selected){_,which->selected=which}
+   .setSingleChoiceItems(paymentMethods.indices.filter{it!=paymentMethods.lastIndex&&allowedPayment(it)}.map{paymentMethods[it]}.toTypedArray(),paymentMethods.indices.filter{it!=paymentMethods.lastIndex&&allowedPayment(it)}.indexOf(selected)){_,which->selected=paymentMethods.indices.filter{it!=paymentMethods.lastIndex&&allowedPayment(it)}[which]}
    .setPositiveButton("Save preference"){_,_->
     checkoutPrefs.edit().putString("preferredPayment",paymentKeys[selected]).apply()
     payIndex=selected;notice("Payment preference saved. No payment details stored.");render()
@@ -537,7 +557,7 @@ class Main:Activity(){
  fun manageAddresses(){
   val saved=savedAddressLabel();val pin=savedAddressPin()
   val wrap=LinearLayout(this).apply{orientation=1;setPadding(dp(20),dp(12),dp(20),dp(12))}
-  wrap.label(if(firebaseMode())"Save one service address to your private Firebase account. Test bookings only." else "Save one service address on this phone. Use sample data for test bookings.",14)
+  wrap.label(if(firebaseMode())"Save one service address to your private Firebase account." else "Save one service address on this phone. Use sample data for test bookings.",14)
   var draft=readSavedAddress().let{if(saved.isBlank())it.copy(town=explore.prefs.getString("area","").orEmpty()) else it}
   wrap.addressInputs(draft){draft=it}
   wrap.label("Map coordinates (optional)",14,true)
@@ -613,7 +633,7 @@ class Main:Activity(){
   if(partner)root.panel(true,true).apply{
    label("Rural Partner",20,true,true)
    btn("Account"){accountAuth.open()}
-   btn(if(firebaseMode())"Cloud" else if(url=="")"Demo" else "Server"){tab="Connect";render()}
+   btn(if(liveMode())"Live" else if(firebaseMode())"Cloud" else if(url=="")"Demo" else "Server"){tab="Connect";render()}
   }
   val scroll=ScrollView(this);scroll.isVerticalScrollBarEnabled=false;scroll.setBackgroundColor(if(custom)Color.WHITE else cream);root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
   page=LinearLayout(this);page.orientation=1;scroll.addView(page)
@@ -634,7 +654,7 @@ class Main:Activity(){
    }
   }else with(page){
    if(!partner)setPadding(dp(16),dp(12),dp(16),dp(12))
-   label(if(firebaseMode())"Firebase cloud test bookings  •  No real payment or dispatch" else if(url.isBlank())"On-device demo  •  Use sample data only" else "Test server",12).apply{
+   label(if(liveMode())if(liveReady())"Live services · pay after your visit" else "Live services · new bookings paused" else if(firebaseMode())"Cloud test bookings · no real payment or dispatch" else if(url.isBlank())"On-device demo  •  Use sample data only" else "Test server",12).apply{
     background=surface(mint,10);setTextColor(green);setPadding(dp(10),dp(8),dp(10),dp(8))
    }
    when(tab){
@@ -642,7 +662,7 @@ class Main:Activity(){
     "Connect"->{
      label("Booking connection",26,true)
      label(bookingModeLabel(),18,true)
-     if(accountAuth.cloudIdentity()!=null)btn("Use Firebase cloud bookings"){selectLocalMode(false)}
+     if(accountAuth.cloudIdentity()!=null){btn("Use live bookings"){selectLocalMode(false,true)};btn("Use cloud test bookings"){selectLocalMode(false,false)}}
      else btn("Sign in for cloud bookings"){accountAuth.open()}
      btn("Use local demo on this phone"){selectLocalMode(true)}
      label("Optional development server",16,true)
@@ -738,14 +758,14 @@ class Main:Activity(){
         AlertDialog.Builder(this@Main).setTitle("Choose a new visit time").setView(wrap).setNegativeButton("Back",null)
          .setPositiveButton("Save"){_,_->request("jobs/"+j.getString("id")+"/RESCHEDULE",JSONObject().put("slot",dates()[day.selectedItemPosition]+"T"+times[time.selectedItemPosition]))}.show()
        }
-       if(!partner&&firebaseMode())directUpiCard(j)
+       if(!partner&&liveMode())directUpiCard(j)
        if(!partner&&status=="DONE"){
         btn("View receipt"){
-         AlertDialog.Builder(this@Main).setTitle("Test service receipt").setMessage(j.getString("items")+"\nReference: "+j.getString("id").take(8)+"\nTotal: ₹"+j.getInt("total")+"\nPayment: "+j.getString("payment")+"\nNot a tax invoice.").setPositiveButton("Close",null).show()
+         AlertDialog.Builder(this@Main).setTitle(if(liveMode())"Service summary (not proof of payment)" else "Test service receipt").setMessage(j.getString("items")+"\nReference: "+j.getString("id").take(8)+"\nTotal: ₹"+j.getInt("total")+"\nPayment: "+(if(liveMode())paymentLabel(j) else j.getString("payment"))+"\nNot a tax invoice.").setPositiveButton("Close",null).show()
         }
         if(j.optInt("rating") in 1..5)label("Your rating: "+j.optInt("rating")+" / 5",14)
         else btn("Rate service"){
-         AlertDialog.Builder(this@Main).setTitle("Rate the completed test service").setItems(arrayOf("1 star","2 stars","3 stars","4 stars","5 stars")){_,which->
+         AlertDialog.Builder(this@Main).setTitle(if(liveMode())"Rate your completed service" else "Rate the completed test service").setItems(arrayOf("1 star","2 stars","3 stars","4 stars","5 stars")){_,which->
           request("jobs/"+j.getString("id")+"/RATE",JSONObject().put("rating",which+1))
          }.setNegativeButton("Back",null).show()
         }
@@ -803,7 +823,7 @@ class Main:Activity(){
       val pref=CheckBox(this@Main).apply{text="Avoid calling before arrival";isChecked=noCall;setOnCheckedChangeListener{_,checked->noCall=checked;saveCart()}}
       addView(pref)
       if(!firebaseMode()&&url.isBlank()&&accountAuth.cloudIdentity()==null)btn("Sign in for cloud booking"){accountAuth.open()}
-      label("Next: address, appointment, payment method and review. No actual payment or SMS.",14)
+      label(if(liveMode())"Next: address, requested appointment and payment after service." else "Next: address, appointment, payment method and review. No actual payment or SMS.",14)
       label("Cancellation: cancel from Bookings before a partner accepts.",14)
      }else{
       with(explore){action("Browse services"){group=-1;term="";go("Services")}}
@@ -829,7 +849,7 @@ class Main:Activity(){
       when(checkoutStep){
        0->{
         label("Where should the professional visit?",18,true)
-        label("Enter the complete service address below. Use sample details for test bookings.",14)
+        label(if(liveMode())"Enter your complete service address and contact number." else "Enter the complete service address below. Use sample details for test bookings.",14)
         panel(box=true).apply{addressInputs(addressDraft){addressDraft=it;address=it.formatted()}}
         panel(box=true).apply{
          label("Booking contact",18,true)
@@ -913,18 +933,18 @@ class Main:Activity(){
          slotButtons.add(button);slotRow.addView(button,LinearLayout.LayoutParams(0,dp(54),1f).apply{setMargins(dp(3),dp(3),dp(3),dp(3))})
         }
         refreshSlots()
-        label("Demo availability · final reservation checked when you confirm.",14)
+        label(if(liveMode())"Requested time · partner must accept before the visit is confirmed." else "Demo availability · final reservation checked when you confirm.",14)
         with(explore){action(if(editFromReview)"Save visit time" else "Continue to payment"){
          if(!available(dateIndex,timeIndex))notice("Choose an available visit time")else checkoutNext()
         }}
        }
        2->{
         label("Select a payment method · ₹"+due,18,true)
-        label(if(directUpiAvailable())"Direct UPI is payable only after a real completed visit. Other online methods are simulations." else "Simulation only. No money is collected and no card information is needed.",14)
+        label(if(liveMode())"Pay only after the service. Card and wallet payments are not available." else "Simulation only. No money is collected and no card information is needed.",14)
         val pay=RadioGroup(this@Main).apply{orientation=RadioGroup.VERTICAL}
-        if(paymentKeys[payIndex]=="DIRECT_UPI"&&!directUpiAvailable())payIndex=0
+        if(!allowedPayment(payIndex))payIndex=0
         paymentMethods.forEachIndexed{i,name->
-         if(paymentKeys[i]=="DIRECT_UPI"&&!directUpiAvailable())return@forEachIndexed
+         if(!allowedPayment(i))return@forEachIndexed
          pay.addView(RadioButton(this@Main).apply{
           id=1000+i;text=name;textSize=15f;minHeight=dp(50);setTextColor(ink);setPadding(dp(10),0,dp(10),0)
           buttonTintList=android.content.res.ColorStateList.valueOf(green)
@@ -941,10 +961,10 @@ class Main:Activity(){
         panel(box=true).apply{
          label("Services",18,true)
          list.forEach{s->val n=cart[s.getInt("id")]?:0;if(n>0)label(s.getString("name")+" × "+n+"  ·  ₹"+n*s.getInt("price"))}
-         label("Services ₹"+total+" · Demo booking fee ₹"+DEMO_FEE)
+         label("Services ₹"+total+" · "+(if(liveMode())"Booking fee ₹" else "Demo booking fee ₹")+DEMO_FEE)
          if(noCall)label("Avoid calling before arrival",13)
          if(discount>0)label("RURAL10 −₹"+discount)
-         label("Total ₹"+due,20,true)
+         label((if(liveMode())"Estimated total ₹" else "Total ₹")+due,20,true)
          btn("Edit cart"){tab="Cart";render()}
         }
         panel(box=true).apply{label("Service address",18,true);label("Booked by: "+bookingName);if(bookingMobile.isNotBlank())label("Contact: "+bookingMobile,14);label(address);label(if(bookingPin!=null)"Map pin attached" else "Written address only",13);btn("Preview in Google Maps"){openMap(address,bookingPin,false)};btn("Edit address"){checkoutEdit(0)}}
@@ -953,11 +973,14 @@ class Main:Activity(){
          label("Payment method",18,true)
          label(paymentMethods[payIndex])
          btn("Edit payment"){checkoutEdit(2)}
-         label(if(paymentKeys[payIndex]=="DIRECT_UPI")"No advance payment. Pay by UPI only after an actual service is completed; administrator verification required." else "No payment will be collected in this test.",13)
+         label(if(!liveMode())"No payment will be collected in this test." else if(paymentKeys[payIndex]=="DIRECT_UPI")"No advance payment. Pay by UPI after actual service; administrator verification required." else "Pay the agreed amount in cash after the service.",13)
         }
         if(url.isNotBlank())label("The test server calculates the final price at booking.",14)
-        root.panel(box=true).apply{with(explore){action("Confirm test booking · ₹"+due){
-         if(runCatching{addressDraft.validated()}.isFailure){checkoutEdit(0);notice("Enter a complete service address")}
+        root.panel(box=true).apply{with(explore){action((if(liveMode())"Request real booking · ₹" else "Confirm test booking · ₹")+due){
+         if(liveMode()&&!liveReady())notice("Live bookings are paused")
+         else if(!allowedPayment(payIndex)){checkoutEdit(2);notice("Choose an available payment method")}
+         else if(liveMode()&&bookingMobile.isBlank()){checkoutEdit(0);notice("Enter a contact number")}
+         else if(runCatching{addressDraft.validated()}.isFailure){checkoutEdit(0);notice("Enter a complete service address")}
          else if(runCatching{Demo.bookingContact(bookingName,bookingMobile)}.isFailure){checkoutEdit(0);notice("Check booking contact details")}
          else{bookingError="";request("jobs",JSONObject().put("id",if(firebaseMode()){if(pendingBookingId.isBlank())pendingBookingId=UUID.randomUUID().toString();pendingBookingId}else UUID.randomUUID().toString()).put("customerName",bookingName.trim()).put("customerMobile",bookingMobile).put("address",address.trim()).put("cart",JSONObject(cart.filterValues{it>0}.mapKeys{it.key.toString()})).put("slot",dates()[dateIndex]+"T"+times[timeIndex]).put("coupon",coupon).put("noCall",noCall).put("payment",Demo.paymentMode(paymentKeys[payIndex])).put("paymentMethod",paymentKeys[payIndex]).apply{bookingPin?.let{put("latitude",it.first);put("longitude",it.second)}})}
         }}}
@@ -967,7 +990,7 @@ class Main:Activity(){
      }
     }
     "Confirmation"->{
-     label("Test booking confirmed",26,true)
+     label(if(liveMode())"Booking request received" else "Test booking confirmed",26,true)
      label("Awaiting partner",20,true)
      label("Booking reference: "+lastBookingId.take(8),14)
      val booked=(0 until jobs.length()).map{jobs.getJSONObject(it)}.firstOrNull{it.optString("id")==lastBookingId}
@@ -977,7 +1000,7 @@ class Main:Activity(){
       label(booked.getString("slot").replace("T","  "))
       label("₹"+booked.getInt("total"),20,true)
      }
-     label(if(firebaseMode())"An approved Rural Partner on another phone can now accept this cloud test booking. No real visit or payment will take place." else "The partner test app can now accept your booking. No real visit or payment will take place.",14)
+     label(if(liveMode())"Your request is saved. Wait for a partner to accept. No advance payment is collected." else if(firebaseMode())"An approved Rural Partner on another phone can now accept this cloud test booking. No real visit or payment will take place." else "The partner test app can now accept your booking. No real visit or payment will take place.",14)
      with(explore){action("View bookings"){tab="Jobs";render();request()}}
      btn("Continue shopping"){tab="Home";render()}
     }
@@ -1004,5 +1027,6 @@ class Main:Activity(){
   }
  }
 }
+
 
 

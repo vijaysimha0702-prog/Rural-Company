@@ -103,6 +103,51 @@ const { ref, set, get, update, query, orderByChild, equalTo, serverTimestamp, ru
   await assertSucceeds(update(ref(admin),{[p3+'/status']:'VERIFIED','upiVerifiedRefs/123456789012':id3}));
   await assertFails(set(ref(admin,'upiVerifiedRefs/123456789012'),'another-booking'));
   assert.equal((await get(ref(customer,p3))).val().status,'VERIFIED');
+  // Live service records must never be created or fetched through the test queue.
+  const id4='00000000-0000-4000-8000-000000000004';
+  const lq='liveBookingQueue/'+id4, ld='liveBookingDetails/'+id4, lp='liveUpiClaims/'+id4;
+  const liveRow={...direct,id:id4};
+  const launched={enabled:true,readyPartnerUid:'partner'};
+  await assertFails(set(ref(customer,'liveSettings'),launched));
+  await assertFails(set(ref(admin,'liveSettings'),{enabled:true,readyPartnerUid:'customer'}));
+  await assertFails(update(ref(customer),{[lq]:liveRow,[ld]:detail}));
+  await assertSucceeds(set(ref(admin,'liveSettings'),launched));
+  assert.equal((await assertSucceeds(get(ref(customer,'liveSettings/enabled')))).val(),true);
+  await assertFails(get(ref(customer,'liveSettings')));
+  await assertFails(update(ref(customer),{[lq]:{...liveRow,payment:'TEST',paymentMethod:'UPI'},[ld]:detail}));
+  await assertFails(update(ref(customer),{[lq]:liveRow,[ld]:detail})); // separate UPI configuration
+  await assertFails(set(ref(customer,'liveUpiConfig'),cfg));
+  await assertSucceeds(set(ref(admin,'liveUpiConfig'),cfg));
+  await assertFails(update(ref(customer),{[lq]:liveRow,[ld]:{...detail,customerMobile:''}}));
+  await assertSucceeds(update(ref(customer),{[lq]:liveRow,[ld]:detail}));
+  const cashId='00000000-0000-4000-8000-000000000006';
+  const cq='liveBookingQueue/'+cashId, cd='liveBookingDetails/'+cashId;
+  await assertSucceeds(update(ref(customer),{[cq]:{...liveRow,id:cashId,paymentMethod:'CASH'},[cd]:detail}));
+  await assertSucceeds(update(ref(customer,cq),{status:'CANCELLED',cancelledAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+
+  const testRows=(await assertSucceeds(get(query(ref(customer,'bookingQueue'),orderByChild('customerUid'),equalTo('customer'))))).val();
+  assert.equal(testRows[id4],undefined);
+  const liveRows=(await assertSucceeds(get(query(ref(customer,'liveBookingQueue'),orderByChild('customerUid'),equalTo('customer'))))).val();
+  assert.equal(liveRows[id],undefined);
+  await assertFails(get(ref(partner,ld)));
+  await assertFails(get(ref(other,ld)));
+  await assertFails(set(ref(customer,lp),claim));
+  await assertSucceeds(set(ref(admin,'liveSettings'),{enabled:false,readyPartnerUid:''}));
+  const id5='00000000-0000-4000-8000-000000000005';
+  await assertFails(update(ref(customer),{['liveBookingQueue/'+id5]:{...liveRow,id:id5,paymentMethod:'CASH'},['liveBookingDetails/'+id5]:detail}));
+  // Existing visits continue even after new booking requests are paused.
+  await assertSucceeds(update(ref(partner,lq),{status:'ACCEPTED',partnerUid:'partner',acceptedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertSucceeds(get(ref(partner,ld)));
+  await assertSucceeds(update(ref(partner,lq),{status:'STARTED',startedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertSucceeds(update(ref(partner,lq),{status:'DONE',completedAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertFails(set(ref(other,lp),claim));
+  await assertSucceeds(set(ref(customer,lp),claim));
+  await assertFails(update(ref(customer,lp),{status:'VERIFIED'}));
+  await assertFails(update(ref(admin,lp),{status:'VERIFIED'}));
+  await assertSucceeds(update(ref(admin),{[lp+'/status']:'VERIFIED','liveUpiVerifiedRefs/123456789012':id4}));
+  assert.equal((await get(ref(customer,lp))).val().status,'VERIFIED');
+  console.log('PASS separate live and test queues, admin launch gate, contact requirement, live payments only, pause and continue existing visits');
   console.log('PASS cloud auth, atomic booking, owner privacy, partner approval, single acceptance, lifecycle, rating, address and direct UPI rules');
  }finally{await env.cleanup();}
 })().catch(e=>{console.error(e);process.exit(1)});
+
