@@ -13,7 +13,7 @@ def run():
  call('price/1/500','PARTNER',{},403)
  call('price/1/500','ADMIN',{})
  catalog=call('state')['services']
- assert len(catalog)==192 and next(x for x in catalog if x['id']==101)['price']==1150
+ assert len(catalog)==200 and next(x for x in catalog if x['id']==101)['price']==1150
  call('jobs',data=dict(q,payment='DECLINE'),expected=402)
  call('jobs',data=dict(q,cart={'1':-1}),expected=400)
  call('jobs',data=dict(q,latitude=12.0),expected=400)
@@ -57,6 +57,14 @@ def run():
   stored=next(j for j in call('state','PARTNER')['jobs'] if j['id']==mock['id'])
   assert stored['paymentMethod']==method and stored['payment']=='TEST'
   call('jobs/'+mock['id']+'/CANCELLED',data={})
+ purifier=dict(q,id=str(uuid.uuid4()),slot=(datetime.date.today()+datetime.timedelta(days=18)).isoformat()+'T12:00',cart={'258':1,'263':2},paymentMethod='UPI',coupon='RURAL10')
+ assert call('jobs',data=purifier)['total']==1301
+ path='jobs/'+purifier['id']+'/'
+ job=next(j for j in call('state','PARTNER')['jobs'] if j['id']==purifier['id'])
+ assert 'Under-counter purifier fitting' in job['items'] and 'Air purifier filter cleaning' in job['items'] and job['address']==''
+ for action in ['ACCEPTED','STARTED','DONE']: call(path+action,'PARTNER',{})
+ assert any(j['id']==purifier['id'] and j['status']=='DONE' and j['total']==1301 for j in call('state')['jobs'])
+ print('PASS purifier variants, quantity, coupon and partner lifecycle')
  print('PASS additional UPI/wallet/pay-later simulation variants')
  print('PASS roles, pricing, payment decline/refund, quantities, duplicate/slot conflict, cancel, 8-way acceptance race, completion')
 if __name__=='__main__':run()

@@ -59,3 +59,20 @@ All 31 new tasks use the existing quantity controls, cart, address/slot/payment 
 ## Ongoing process
 
 Hourly: check outstanding CI first; if it fails, fix the root cause. Pick one category or missing subsection, capture facts and evidence, update this log with a dated entry, add services and grouping, test checkout and partner lifecycle. Preserve IDs and data. Existing Firebase catalog rows stay intact; only missing catalogue entries are added by the release pipeline.
+
+## Purifier variants — development batch, 2027-01-02 (India)
+
+Eight original demo-rate services added without changing existing IDs or rates. Related public catalogue URLs: https://www.urbancompany.com/bangalore-pureit-ro-repair and https://www.urbancompany.com/bangalore-air-purifier (reported in the earlier audit; not re-fetched in this development batch). No new competitor price validation in this batch; the following are Rural demo labour rates, not checkout totals or promises of availability. Filter kits and membranes are explicitly excluded from the fitting price.
+
+| Rural ID | Variant | Demo rate | Duration (demo) | Status |
+|---|---|---:|---:|---|
+| 257 | Wall-mounted purifier fitting | ₹449 | 60 min | Implemented; CI pending |
+| 258 | Under-counter purifier fitting | ₹599 | 75 min | Implemented; CI pending |
+| 259 | RO repair inspection | ₹279 | 45 min | Implemented; CI pending |
+| 260 | RO filter assessment | ₹279 | 45 min | Implemented; CI pending |
+| 261 | RO filter and membrane fitting | ₹399 | 75 min | Implemented; CI pending |
+| 262 | RO water flow check | ₹249 | 30 min | Implemented; CI pending |
+| 263 | Air purifier filter cleaning | ₹379 | 30 min | Implemented; CI pending |
+| 264 | Air purifier internal cleaning | ₹749 | 75 min | Implemented; CI pending |
+
+Customer: options, quantity, coupon, cart, checkout, persisted booking. Partner: same booked item names and quantities, price, acceptance and completion through existing workflows. Unit and API regressions cover a mixed purifier cart; device/CI results pending. Exact local retailer fees, hardware compatibility, parts procurement, checkout and warranty evidence remain open. Existing farm services, signing and Firebase rules are unchanged.

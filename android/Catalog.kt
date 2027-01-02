@@ -193,7 +193,15 @@ val catalog=listOf(
  ServiceSpec(253,8,2,"Ceiling fastener fitting",99,20,"Assess and fit one simple fastener in a suitable safe location.","Materials, major repairs and additional work; quote separately","Bengaluru reference"),
  ServiceSpec(254,8,2,"Wooden bed adjustment",199,40,"Tighten or adjust accessible bed fittings.","Materials, major repairs and additional work; quote separately","Bengaluru starting-rate reference"),
  ServiceSpec(255,8,2,"Furniture floor protector fitting",49,15,"Fit one compatible customer-supplied furniture protector.","Materials, major repairs and additional work; quote separately","Bengaluru starting-rate reference"),
- ServiceSpec(256,8,2,"Furniture castor fitting",119,15,"Fit one compatible customer-supplied castor.","Materials, major repairs and additional work; quote separately","Bengaluru reference")
+ ServiceSpec(256,8,2,"Furniture castor fitting",119,15,"Fit one compatible customer-supplied castor.","Materials, major repairs and additional work; quote separately","Bengaluru reference"),
+ ServiceSpec(257,18,1,"Wall-mounted purifier fitting",449,60,"Fit a compatible customer-owned wall-mounted purifier on a prepared connection.","Device, filters, new supply lines and mounting accessories","Rural demo"),
+ ServiceSpec(258,18,1,"Under-counter purifier fitting",599,75,"Install a compatible customer-owned unit beneath an accessible counter.","Device, cabinet alteration and additional plumbing","Rural demo"),
+ ServiceSpec(259,32,1,"RO repair inspection",279,45,"Inspect one reverse-osmosis purifier and explain the fault.","Parts and repair labour","Rural demo"),
+ ServiceSpec(260,32,1,"RO filter assessment",279,45,"Check filter condition and recommend suitable replacements.","Replacement filters and membranes","Rural demo"),
+ ServiceSpec(261,32,1,"RO filter and membrane fitting",399,75,"Fit compatible customer-supplied filters and membrane; check connections.","Replacement filter kit, membrane and major repairs","Rural demo"),
+ ServiceSpec(262,32,1,"RO water flow check",249,30,"Check accessible connections and water flow for one purifier.","Water quality certification, parts and repairs","Rural demo"),
+ ServiceSpec(263,263,1,"Air purifier filter cleaning",379,30,"Clean accessible reusable filters as permitted by the manufacturer.","Disposable filter replacement, parts and repairs","Rural demo"),
+ ServiceSpec(264,263,1,"Air purifier internal cleaning",749,75,"Clean permitted accessible filters and inner surfaces on one air purifier.","Motor repair, electronic repairs and replacement filters","Rural demo")
 )
 const val DEMO_FEE=79
 val specs=catalog.associateBy{it.id}
@@ -208,7 +216,7 @@ fun replaceAcPackage(cart:MutableMap<Int,Int>,id:Int){
 
 data class Category(val title:String,val services:List<Int>)
 val categories=listOf("Cleaning","Appliances","Repairs","Painting","Beauty","Farm care","Solar","Pumps").mapIndexed{i,title->Category(title,catalog.filter{it.category==i}.map{it.id})}
-fun serviceImage(id:Int)="service"+((spec(id)?.parent?:id).let{if(it<=20)it else when(it){21,22,23,24,25,27,33,34,35,36->1;26->17;28,29,30->14;31->11;32->18;else->1}})
+fun serviceImage(id:Int)="service"+((spec(id)?.parent?:id).let{if(it<=20)it else when(it){21,22,23,24,25,27,33,34,35,36->1;26->17;28,29,30->14;31->11;32,263->18;else->1}})
 fun matchesService(id:Int,name:String,term:String):Boolean {
  val item=spec(id)
  val tags=mapOf(1 to "air conditioner cooling foam jet",2 to "washroom toilet tiles",3 to "fan wiring lights electrician",4 to "tap water pipe leak plumber",5 to "motor borewell",6 to "roof panels",7 to "agriculture machinery",8 to "wood door furniture carpenter",9 to "salon hair barber",10 to "bugs spray pest",11 to "wall colour painting",12 to "power battery")

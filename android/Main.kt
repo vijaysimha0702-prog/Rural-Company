@@ -162,7 +162,7 @@ class Main:Activity(){
  var key=""
  var busy=false
  private var localOverride=false
- private var liveSelected=true
+ private var liveSelected=false
  fun liveMode()=firebaseMode()&&liveSelected
  private fun liveReady()=liveMode()&&data.optBoolean("liveEnabled")
  private var activeCloudUid:String?=null
@@ -174,22 +174,27 @@ class Main:Activity(){
  fun firebaseMode()=url.isBlank()&&!localOverride&&accountAuth.cloudIdentity()!=null
  fun bookingModeLabel()=if(liveMode())"Live bookings" else if(firebaseMode())"Cloud test bookings" else if(url.isBlank())"On-device demo" else "Test server"
  private fun cloudIdentity()=if(firebaseMode())accountAuth.cloudIdentity() else null
- fun accountSessionChanged(){
+ fun accountSessionChanged(requestedLive:Boolean=false){
   val uid=cloudIdentity()?.uid
   if(uid==activeCloudUid)return
-  activeCloudUid=uid;openAdvanceAfterSave="";openAdvancePackageAfterSave=null;selectedUpiPackage=null;data=Demo.initial();cloudSavedAddress=null;address="";addressDraft=ServiceAddress();bookingPin=null
+  liveSelected=requestedLive;activeCloudUid=uid;openAdvanceAfterSave="";openAdvancePackageAfterSave=null;selectedUpiPackage=null;data=Demo.initial();cloudSavedAddress=null;address="";addressDraft=ServiceAddress();bookingPin=null
   bookingName="";bookingMobile="";rememberAddress=false;pendingBookingId="";verified=false
   adminUid="";adminState=null;adminBusy=false;adminError=""
   if(tab=="Admin")tab="Account"
   if(tab=="Checkout"||tab=="Confirmation")tab=if(partner)"Jobs" else "Cart"
   if(!isFinishing&&!isDestroyed){render();if(!busy)request()}
  }
- private fun selectLocalMode(local:Boolean,live:Boolean=true){
+ private fun selectLocalMode(local:Boolean,live:Boolean=false){
   if(busy){notice("Wait for the current request");return}
   liveSelected=live;pendingBookingId="";payIndex=0;selectedUpiPackage=null;bookingFilter=0
+  address="";addressDraft=ServiceAddress();bookingPin=null;bookingName="";bookingMobile="";rememberAddress=false;cloudSavedAddress=null
+  openAdvanceAfterSave="";openAdvancePackageAfterSave=null;bookingError="";checkoutStep=0;editFromReview=false
   url="";key="";localOverride=local
-  accountSessionChanged()
+  accountSessionChanged(live)
   data=Demo.initial();tab=if(partner)"Jobs" else "Home";render();request()
+ }
+ private fun confirmLiveMode(){
+  AlertDialog.Builder(this).setTitle("Switch to real bookings?").setMessage("Live mode may create real service requests. For testing, stay in Cloud test bookings. No real payments are needed to test the apps.").setNegativeButton("Stay in test mode",null).setPositiveButton("Switch to live"){_,_->selectLocalMode(false,true)}.show()
  }
  var address=""
  private var addressDraft=ServiceAddress()
@@ -716,7 +721,7 @@ class Main:Activity(){
     "Connect"->{
      label("Booking connection",26,true)
      label(bookingModeLabel(),18,true)
-     if(accountAuth.cloudIdentity()!=null){btn("Use live bookings"){selectLocalMode(false,true)};btn("Use cloud test bookings"){selectLocalMode(false,false)}}
+     if(accountAuth.cloudIdentity()!=null){btn("Use live bookings"){confirmLiveMode()};btn("Use cloud test bookings"){selectLocalMode(false,false)}}
      else btn("Sign in for cloud bookings"){accountAuth.open()}
      btn("Use local demo on this phone"){selectLocalMode(true)}
      label("Optional development server",16,true)
@@ -733,7 +738,7 @@ class Main:Activity(){
      panel(true).apply{label(if(partner)"Work queue" else "My bookings",24,true,true);btn("Refresh"){request()}}
      label(if(partner)"Status updates every 15 seconds" else "Bookings update automatically",12)
      if(firebaseMode()){
-      btn(if(liveMode())"Switch to cloud test bookings" else "Switch to live bookings"){selectLocalMode(false,!liveMode())}
+      btn(if(liveMode())"Switch to cloud test bookings" else "Switch to live bookings"){if(liveMode())selectLocalMode(false,false) else confirmLiveMode()}
       if(!liveMode())label("Test bookings only. Do not collect money or visit the address.",13,true)
      }
      val activeStatuses=listOf("OPEN","ACCEPTED","STARTED")

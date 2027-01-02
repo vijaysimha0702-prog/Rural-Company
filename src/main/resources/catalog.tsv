@@ -190,3 +190,11 @@
 254	8	2	Wooden bed adjustment	199	40	Tighten or adjust accessible bed fittings.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
 255	8	2	Furniture floor protector fitting	49	15	Fit one compatible customer-supplied furniture protector.	Materials, major repairs and additional work; quote separately	Bengaluru starting-rate reference
 256	8	2	Furniture castor fitting	119	15	Fit one compatible customer-supplied castor.	Materials, major repairs and additional work; quote separately	Bengaluru reference
+257	18	1	Wall-mounted purifier fitting	449	60	Fit a compatible customer-owned wall-mounted purifier on a prepared connection.	Device, filters, new supply lines and mounting accessories	Rural demo
+258	18	1	Under-counter purifier fitting	599	75	Install a compatible customer-owned unit beneath an accessible counter.	Device, cabinet alteration and additional plumbing	Rural demo
+259	32	1	RO repair inspection	279	45	Inspect one reverse-osmosis purifier and explain the fault.	Parts and repair labour	Rural demo
+260	32	1	RO filter assessment	279	45	Check filter condition and recommend suitable replacements.	Replacement filters and membranes	Rural demo
+261	32	1	RO filter and membrane fitting	399	75	Fit compatible customer-supplied filters and membrane; check connections.	Replacement filter kit, membrane and major repairs	Rural demo
+262	32	1	RO water flow check	249	30	Check accessible connections and water flow for one purifier.	Water quality certification, parts and repairs	Rural demo
+263	263	1	Air purifier filter cleaning	379	30	Clean accessible reusable filters as permitted by the manufacturer.	Disposable filter replacement, parts and repairs	Rural demo
+264	263	1	Air purifier internal cleaning	749	75	Clean permitted accessible filters and inner surfaces on one air purifier.	Motor repair, electronic repairs and replacement filters	Rural demo

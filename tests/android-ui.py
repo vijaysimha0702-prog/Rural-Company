@@ -197,6 +197,25 @@ click('All (1)')
 screenshot('complete')
 print('PASS AC landing, package selector, cart package replacement, saved cart and coupon, four-step checkout and partner navigation, address edit, payment retry, partner lifecycle')
 
+# Discover new purifier variants through the customer category and cart UI.
+adb('shell','am','force-stop',f'{package_prefix}.app')
+adb('shell','am','start','-W','-n',f'{package_prefix}.app/rc.Main')
+find('Categories')
+click('Appliances')
+click('Try tap, wiring or tractor')
+adb('shell','input','text','Air%spurifier')
+if b'mInputShown=true' in adb('shell','dumpsys','input_method'):
+ adb('shell','input','keyevent','4')
+click('Air purifier filter cleaning',scroll=True)
+find('Air purifier internal cleaning',scroll=True)
+click('Air purifier internal cleaning',scroll=True)
+click('Add to cart',scroll=True)
+click('View cart')
+find('Air purifier internal cleaning',scroll=True)
+find('₹749')
+screenshot('purifier-cart')
+print('PASS air purifier search, service variant and cart')
+
 # Return to a known customer home screen, rather than matching a possible
 # booking-address label containing "Home" after switching apps.
 adb('shell','am','force-stop',f'{package_prefix}.app')
