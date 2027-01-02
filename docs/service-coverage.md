@@ -76,3 +76,20 @@ Eight original demo-rate services added without changing existing IDs or rates. 
 | 264 | Air purifier internal cleaning | ₹749 | 75 min | Implemented; CI pending |
 
 Customer: options, quantity, coupon, cart, checkout, persisted booking. Partner: same booked item names and quantities, price, acceptance and completion through existing workflows. Unit and API regressions cover a mixed purifier cart; device/CI results pending. Exact local retailer fees, hardware compatibility, parts procurement, checkout and warranty evidence remain open. Existing farm services, signing and Firebase rules are unchanged.
+
+## Bengaluru cleaning evidence — 2027-01-02
+
+Public listing audit only; source: https://www.urbancompany.com/bangalore-professional-home-cleaning (city), https://www.urbancompany.com/bangalore-professional-home-cleaning-whitefield (Whitefield), https://www.urbancompany.com/bangalore (landing). INR; starting rates are not checkout totals. Proposed Rural demo rates below are research proposals only, not changes to existing catalogue.
+
+| Package | City displayed | Whitefield displayed | Duration | Proposed demo | Implementation/test |
+|---|---:|---:|---|---:|---|
+| Empty apartment | 3199 | 3399 | 180 min | 3199 | Not compared to code; pending |
+| Furnished apartment | 3499 | 3699 | 225 min | 3499 | Pending |
+| Empty bungalow | 3999 | 4199 | 300 min | 3999 | Pending |
+| Furnished bungalow | 4399 | 4599 | 350 min | 4399 | Pending |
+| Custom partial home | 2348 | Not verified | 165 min | 2348 | Pending |
+| Custom living/bedroom/balcony | 2799 | Not verified | 135 min | 2799 | Pending |
+
+Full home scope includes room and wet-area cleaning, floor machine scrubbing and overhead dusting; bungalow scope also covers outdoor attached areas. Exact room counts, exclusions, equipment requirements, final fees, address/slot/payment, partner workflow and post-service screens remain unverified. City landing also advertises two-bathroom intensive cleaning at 958 (reference 1098), 70 min; fabric sofa cleaning from 399, 45 min; fan cleaning 99, 10 or 15 min depending on listing. These are not yet variant-level comparisons. Housekeeping, car cleaning, laptop repair, stove repair, wall panels, women's hair studio and Native AC are additional discovery items to track. No live arrival time or review claim. No code or release changes in this research batch.
+
+Prior purifier commit 45f64611c6526f29f062f7cd8583d2ddd0ca486a: GitHub Actions run 53243576750 completed successfully; individual release and device verification must be assessed from job steps, not inferred from overall status.
